@@ -16,6 +16,7 @@ import 'package:onexray/service/connect/routing/custom/state.dart';
 import 'package:onexray/service/connect/settings.dart';
 
 import '../support/compiler_fixtures.dart';
+import '../support/failover_domains.dart';
 
 /// The builder under test, held through the shared typedef.
 const OneVpnMeasureConfigBuilder _build = oneVpnMeasureConfig;
@@ -93,6 +94,8 @@ List<Map> _outbounds(Map<String, dynamic> config) =>
     (config['outbounds'] as List).cast<Map>();
 
 void main() {
+  useTestFailoverDomains();
+
   test('the measure config tags every candidate by id and tier', () {
     final pinned = _compiled(_candidates.first);
     final config = _build(

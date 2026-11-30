@@ -65,18 +65,42 @@ void main() {
       expect(connectable, <String>['Amsterdam', 'Singapore', 'Los Angeles']);
     });
 
-    test(
-      'every connectable city has two servers, and every teaser has none',
-      () {
-        for (final location in kOneVpnFreeCatalogue) {
+    test('Amsterdam and Los Angeles have four servers, Singapore two, and '
+        'every teaser none', () {
+      const servers = <String, int>{
+        'Amsterdam': 4,
+        'Singapore': 2,
+        'Los Angeles': 4,
+      };
+      for (final location in kOneVpnFreeCatalogue) {
+        expect(
+          location.servers?.length ?? 0,
+          location.isConnectable ? servers[location.city] : 0,
+          reason: location.city,
+        );
+      }
+    });
+
+    test('node 3 presents the SNI of node 2, and node 4 that of node 1', () {
+      // The endpoint sweep bars the SNI names from tests. The pin compares
+      // each server with its siblings.
+      for (final location in kOneVpnFreeCatalogue) {
+        final servers = location.servers ?? const <OneVpnApiServer>[];
+        for (final (i, server) in servers.indexed) {
           expect(
-            location.servers?.length ?? 0,
-            location.isConnectable ? 2 : 0,
-            reason: location.city,
+            server.host.split('.').first,
+            endsWith('-node-${i + 1}'),
+            reason: server.host,
           );
         }
-      },
-    );
+        if (servers.length < 2) continue;
+        final sni = [for (final server in servers) server.realityServerName];
+        expect(sni[0], isNot(sni[1]), reason: location.city);
+        if (servers.length == 4) {
+          expect(sni.sublist(2), [sni[1], sni[0]], reason: location.city);
+        }
+      }
+    });
 
     test('every teaser is flagged premium, and no connectable one is', () {
       // isPremium routes a tap to the paywall. It must always match "has no
@@ -403,7 +427,7 @@ void main() {
       expect(teaser.premium, isTrue);
     });
 
-    test('the free catalogue yields exactly 6 provisionable servers', () {
+    test('the free catalogue yields exactly 10 provisionable servers', () {
       final domain = kOneVpnFreeCatalogue
           .map((l) => OneVpnLocation.fromApi(l, freeTier: true))
           .toList();
@@ -411,8 +435,8 @@ void main() {
       expect(domain, hasLength(33));
       expect(
         domain.fold<int>(0, (int sum, l) => sum + l.servers.length),
-        6,
-        reason: '3 cities x 2 servers; the 30 teasers contribute nothing',
+        10,
+        reason: '4 + 2 + 4 servers; the 30 teasers contribute nothing',
       );
     });
 

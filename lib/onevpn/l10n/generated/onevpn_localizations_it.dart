@@ -782,6 +782,14 @@ class OneVpnLocalizationsIt extends OneVpnLocalizations {
       'iad': 'Washington',
       'bos': 'Boston',
       'edi': 'Edimburgo',
+      'gyd': 'Baku',
+      'tas': 'Tashkent',
+      'tll': 'Tallinn',
+      'bru': 'Bruxelles',
+      'ath': 'Atene',
+      'sof': 'Sofia',
+      'vie': 'Vienna',
+      'jhb': 'Johor Bahru',
       'other': '$name',
     });
     return '$_temp0';

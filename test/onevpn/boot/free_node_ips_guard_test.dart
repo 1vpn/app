@@ -73,11 +73,37 @@ void main() {
     expect('$out$err', isNot(contains('192.0.2.')));
   });
 
+  test('a define with nodes 1 and 2 alone fails and names nodes 3 and 4', () {
+    // The host's first label ends in its node number.
+    String label(String host) => host.split('.').first;
+    final early = <String>[
+      for (final host in kOneVpnFreeHosts)
+        if (RegExp(r'-node-[12]$').hasMatch(label(host))) host,
+    ];
+    expect(early, hasLength(6));
+    final define = <String>[
+      for (final (i, host) in early.indexed) '$host=192.0.2.${i + 1}',
+    ].join(',');
+
+    expect(run(file({..._triple, 'ONEVPN_FREE_NODE_IPS': define})), 1);
+    final missing = RegExp(r'names no literal for (\S+)')
+        .allMatches(err.toString())
+        .map((m) => label(m.group(1)!))
+        .toList();
+    expect(missing, <String>[
+      'free-amsterdam-node-3',
+      'free-amsterdam-node-4',
+      'free-los-angeles-node-3',
+      'free-los-angeles-node-4',
+    ]);
+    expect('$out$err', isNot(contains('192.0.2.')));
+  });
+
   test('a complete define passes in any letter case', () {
     final define = _define().toUpperCase();
 
     expect(run(file({..._triple, 'ONEVPN_FREE_NODE_IPS': define})), 0);
-    expect(out.toString(), contains('names all 6 free hosts'));
+    expect(out.toString(), contains('names all 10 free hosts'));
     expect(err.toString(), isEmpty);
   });
 
@@ -85,7 +111,7 @@ void main() {
     final define = '${_define()},192.0.2.9,other.example.invalid=192.0.2.8';
 
     expect(run(file({..._triple, 'ONEVPN_FREE_NODE_IPS': define})), 1);
-    expect(err.toString(), contains('rejects entry 7'));
+    expect(err.toString(), contains('rejects entry 11'));
     expect(err.toString(), contains('unknown host other.example.invalid'));
     expect('$out$err', isNot(contains('192.0.2.')));
   });

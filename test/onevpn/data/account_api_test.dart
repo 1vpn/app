@@ -17,6 +17,8 @@ import 'package:onexray/onevpn/data/account_api.dart';
 import 'package:onexray/onevpn/model/user_data.dart';
 import 'package:onexray/onevpn/net/api_transport.dart';
 
+import '../support/failover_domains.dart';
+
 /// Records every request and replies from a handler keyed on the host.
 class _FakeAdapter implements HttpClientAdapter {
   _FakeAdapter(this.handler);
@@ -112,11 +114,13 @@ OneVpnUserData? _parse(Map<String, dynamic> body) =>
     OneVpnUserData.fromJson(body);
 
 void main() {
+  useTestFailoverDomains();
+
   const domains = <String>[
     '1vpn.org',
-    '1vpn.co',
-    'onevpn.com',
-    'cloudlogcdn.com',
+    'second.test',
+    'third.test',
+    'fourth.test',
   ];
 
   group('request shape', () {
@@ -332,7 +336,7 @@ void main() {
             .logIn(email: 'a@example.invalid', password: 'pw');
 
         expect(result, isA<OneVpnApiMalformed<OneVpnUserData>>());
-        expect(await h.memory.read(), '1vpn.co');
+        expect(await h.memory.read(), 'second.test');
       },
     );
   });

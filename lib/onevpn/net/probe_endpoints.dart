@@ -8,9 +8,18 @@ import 'package:onexray/onevpn/net/failover_domains.dart';
 abstract final class ProbeEndpoints {
   /// In the order of [OneVpnFailoverDomains.all]. The first entry is the
   /// primary.
-  static final urls = [
-    for (final domain in OneVpnFailoverDomains.all) 'https://$domain/ping/',
-  ];
+  ///
+  /// A build with no failover domain answers [unconfigured] alone. The list
+  /// is then never empty, and every probe fails.
+  static List<String> get urls {
+    final domains = OneVpnFailoverDomains.all;
+    if (domains.isEmpty) return const [unconfigured];
+    return [for (final domain in domains) 'https://$domain/ping/'];
+  }
+
+  /// The probe URL of a build with no failover domain. The `.invalid` name
+  /// never resolves, so a probe of it never answers.
+  static const unconfigured = 'https://failover-domains-unset.invalid/ping/';
 
   /// The probe URL on the domain the account API reached, read at call time.
   ///

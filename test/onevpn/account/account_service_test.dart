@@ -20,9 +20,12 @@ import 'package:onexray/onevpn/data/account_api.dart';
 import 'package:onexray/onevpn/model/user_data.dart';
 import 'package:onexray/onevpn/net/api_transport.dart';
 
+import '../support/failover_domains.dart';
 import 'support.dart';
 
 void main() {
+  useTestFailoverDomains();
+
   late List<String> log;
   late RecordingStore store;
   late ScriptedApi api;
@@ -606,7 +609,7 @@ void main() {
         if (options.uri.path.endsWith('/get_user_data_api/')) {
           return _jsonBody(200, _userDataJson);
         }
-        if (options.uri.host == '1vpn.co') {
+        if (options.uri.host == 'second.test') {
           throw DioException(
             requestOptions: options,
             type: DioExceptionType.connectionTimeout,
@@ -619,15 +622,15 @@ void main() {
       // The remembered domain leads the order, so both rotations go there.
       final service = await overTransport(
         adapter,
-        memory: OneVpnEphemeralDomainMemory('1vpn.co'),
+        memory: OneVpnEphemeralDomainMemory('second.test'),
       );
 
       final outcome = await service.refresh(manual: true);
 
       expect(adapter.requests, <String>[
-        '1vpn.co/api/get_user_data_api/',
-        '1vpn.co/api/refresh_token/',
-        '1vpn.co/api/refresh_token/',
+        'second.test/api/get_user_data_api/',
+        'second.test/api/refresh_token/',
+        'second.test/api/refresh_token/',
       ]);
       expect(outcome, isA<OneVpnKept>());
       expect((outcome as OneVpnKept).reason, OneVpnKeptReason.unreachable);

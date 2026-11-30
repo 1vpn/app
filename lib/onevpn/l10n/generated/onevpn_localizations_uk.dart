@@ -778,6 +778,14 @@ class OneVpnLocalizationsUk extends OneVpnLocalizations {
       'iad': 'Вашингтон',
       'bos': 'Бостон',
       'edi': 'Единбург',
+      'gyd': 'Баку',
+      'tas': 'Ташкент',
+      'tll': 'Таллінн',
+      'bru': 'Брюссель',
+      'ath': 'Афіни',
+      'sof': 'Софія',
+      'vie': 'Відень',
+      'jhb': 'Джохор-Бару',
       'other': '$name',
     });
     return '$_temp0';

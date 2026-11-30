@@ -21,6 +21,7 @@
 // in scope. They choose the dependency repositories for the shipped build,
 // so the sweep sees a repository swap.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -29,16 +30,13 @@ import 'package:onexray/service/connect/settings.dart';
 
 import 'support/compiler_fixtures.dart';
 
-/// Hosts the product may reference anywhere: the four failover domains and
-/// the local host name. /ping/ and the API use the failover domains.
-/// Subdomains of the failover domains are allowed.
-const _allowedHosts = {
-  '1vpn.org',
-  '1vpn.co',
-  'onevpn.com',
-  'cloudlogcdn.com',
-  'localhost',
-};
+/// Hosts the product may reference anywhere: the site that serves the hosted
+/// pages, and the local host name. Subdomains of the site are allowed.
+///
+/// The failover domains arrive at build time and sit on no list in this
+/// file. A failover domain written anywhere in the tree therefore fails the
+/// sweeps below.
+const _allowedHosts = {'1vpn.org', 'localhost'};
 
 /// The backup DoH resolver, allowed only as this exact URL. Its bare host
 /// stays outside [_allowedHosts], so upstream's dormant Google defaults
@@ -54,10 +52,14 @@ const _allowedResolverUrls = {'https://dns.google/dns-query'};
 const _floorNodeHosts = {
   'free-amsterdam-node-1.cloudwidecdn.com',
   'free-amsterdam-node-2.cloudwidecdn.com',
+  'free-amsterdam-node-3.cloudwidecdn.com',
+  'free-amsterdam-node-4.cloudwidecdn.com',
   'free-singapore-node-1.cloudwidecdn.com',
   'free-singapore-node-2.cloudwidecdn.com',
   'free-los-angeles-node-1.cloudwidecdn.com',
   'free-los-angeles-node-2.cloudwidecdn.com',
+  'free-los-angeles-node-3.cloudwidecdn.com',
+  'free-los-angeles-node-4.cloudwidecdn.com',
 };
 
 /// The REALITY camouflage SNI names the floor presents to its own nodes.
@@ -110,6 +112,61 @@ const _fileAllowances = <String, Set<String>>{
   // Chrome build token inside the desktop User-Agent string, not an
   // address.
   'lib/core/network/user_agent.dart': {'140.0.0.0'},
+  // The network addresses of the tunnel's routed IPv4 and IPv6 prefixes and
+  // of IPv4 and IPv6 multicast, which the routes leave out. Routes, never
+  // dialed.
+  'android/app/src/main/kotlin/net/yuandev/onexray/onevpn/OneVpnRoutes.kt': {
+    '224.0.0.0',
+    '8.0.0.0',
+    '11.0.0.0',
+    '12.0.0.0',
+    '16.0.0.0',
+    '32.0.0.0',
+    '64.0.0.0',
+    '128.0.0.0',
+    '160.0.0.0',
+    '168.0.0.0',
+    '172.0.0.0',
+    '172.32.0.0',
+    '172.64.0.0',
+    '172.128.0.0',
+    '173.0.0.0',
+    '174.0.0.0',
+    '176.0.0.0',
+    '192.0.0.0',
+    '192.128.0.0',
+    '192.160.0.0',
+    '192.169.0.0',
+    '192.170.0.0',
+    '192.172.0.0',
+    '192.176.0.0',
+    '192.192.0.0',
+    '193.0.0.0',
+    '194.0.0.0',
+    '196.0.0.0',
+    '200.0.0.0',
+    '208.0.0.0',
+    'ff00::',
+    '8000::',
+    'c000::',
+    'e000::',
+    'f000::',
+    'f800::',
+    'fe00::',
+    'fec0::',
+  },
+  // The unspecified IPv6 address in its full form, a spelling the
+  // default-route scan detects. Never dialed.
+  'test/onevpn/local_network_absence_test.dart': {'0:0:0:0:0:0:0:0'},
+  // Multicast and a shared address space host in the route test, IPv6
+  // multicast, and the core's default FakeDNS IPv6 pool. Never dialed.
+  'test/onevpn/tunnel_routes_test.dart': {
+    '224.0.0.0',
+    '100.64.0.1',
+    'ff00::',
+    'ff02::1',
+    '2001:2::',
+  },
   // Documentation links inside a manifest comment.
   'android/app/src/main/AndroidManifest.xml': {
     'https://developer.android.com/training/package-visibility?hl=en',
@@ -221,7 +278,7 @@ const _fileAllowances = <String, Set<String>>{
     '2001:4860:4860::8888',
     'dns.google',
   },
-  // The embedded free floor: its six node hosts and the two REALITY SNI
+  // The embedded free floor: its ten node hosts and the two REALITY SNI
   // names it presents to them. The SNI names are never dialed.
   'lib/onevpn/catalogue/free_floor.dart': {
     ..._floorNodeHosts,
@@ -234,6 +291,44 @@ const _fileAllowances = <String, Set<String>>{
 
 /// This file: the allowlist itself, skipped by the file sweep.
 const _selfPath = 'test/onevpn/endpoint_allowlist_test.dart';
+
+/// Endpoints of every shape the detector must flag. The exported-tree sweep
+/// admits these hosts in this file only.
+const _planted =
+    '{"probe": "https://collector.tracker-metrics.com/v1",'
+    ' "ws": "wss://stream.evil-collector.com/feed",'
+    ' "ftp": "ftp://drop.evil-collector.com/up",'
+    ' "rel": "//cdn.evil-collector.com/x.js",'
+    ' "upper": "HTTPS://EVIL.COM/path",'
+    ' "mixed": "Https://tracker-collect.com/x",'
+    ' "host": "smuggled-host.example-corp.com",'
+    ' "shout": "TRACKER.EVIL-COLLECTOR.NET",'
+    ' "ident": "LucideIcons.info",'
+    ' "top": "telemetry.evil-analytics.top",'
+    ' "icu": "beacon.xyzcorp.icu",'
+    ' "gov": "stats.some-agency.gov",'
+    ' "near": "telemetry.example-corp.site",'
+    ' "v4": "192.0.0.9", "v6": "2001:2::2"}';
+
+/// Names the exported-tree sweep must flag, beside one it admits.
+const _plantedNames =
+    'see https://mirror.blocked-name.com/x, backup.blocked-name.net and '
+    'https://1vpn.org/contact-us/';
+
+/// Host-shaped names that documentation, licenses and build tooling in the
+/// exported tree carry: documentation hosts and one Maven group id. Nothing in
+/// the app dials them. The exported-tree sweep admits them as host names.
+const _documentationHosts = {
+  'androidx.work',
+  'dart.dev',
+  'flutter.dev',
+  'fsf.org',
+  'google.dev',
+  'mise.jdx.dev',
+  'obtainium.imranr.dev',
+  'rubygems.org',
+  'www.gnu.org',
+};
 
 /// URL literal in any case: a form with any scheme, or a scheme-relative
 /// form. A scheme-relative URL inherits the scheme where it is used and dials
@@ -580,6 +675,100 @@ bool _appleEntryPresent(String entry) =>
     (_hasSwift || !entry.startsWith('swift/')) &&
     (_hasIos || !entry.startsWith('ios/'));
 
+/// The host name a detector hit carries, or null for an address literal or
+/// a dotless host.
+String? _hitHost(String literal) {
+  final host = literal.contains('//')
+      ? _urlHost(literal.replaceAll(_interpolation, 'x'))
+      : literal.toLowerCase();
+  if (!host.contains('.') || host.contains(':')) return null;
+  if (RegExp(r'^[\d.]+$').hasMatch(host)) return null;
+  return host;
+}
+
+/// The host names in [content], from URLs and bare names alike.
+Set<String> _hostsIn(String content, {bool dart = true}) => {
+  for (final hit in _scan(content, joinsAdjacentStrings: dart))
+    ?_hitHost(hit.literal),
+};
+
+/// Every host name some list in this file admits, in any file.
+final Set<String> _knownHosts = {
+  ..._floorNodeHosts,
+  ..._floorRealitySni,
+  ..._documentationHosts,
+  for (final literal in {
+    ..._allowedUrls,
+    ..._allowedResolverUrls,
+    ..._schemaIdentifierUrls,
+    for (final literals in _fileAllowances.values) ...literals,
+  })
+    ?_hitHost(literal),
+};
+
+bool _isKnownHost(String host) =>
+    _isAllowedHost(host) || _knownHosts.contains(host);
+
+/// The public README source. Publishing puts it in place as README.md.
+const _publicReadme = 'tool/release/public/README.md';
+
+/// Every file of the exported tree by its exported path, with the file that
+/// holds its text.
+///
+/// The tree is the files git tracks or would track, minus each one
+/// `.gitattributes` marks export-ignore. A file in a marked directory is out
+/// too, as in `git archive`. Where [_publicReadme] exists, README.md reads
+/// it, as the published tree does. A tree with no `.gitattributes`, as the
+/// public one, exports every file.
+Future<Map<String, File>> _exportedFiles() async {
+  final listed = await Process.run('git', [
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+  ]);
+  expect(listed.exitCode, 0, reason: '${listed.stderr}');
+  final paths = {
+    for (final path in (listed.stdout as String).split('\x00'))
+      if (path.isNotEmpty && File(path).existsSync()) path,
+  };
+  final attr = await Process.start('git', [
+    'check-attr',
+    '-z',
+    '--stdin',
+    'export-ignore',
+  ]);
+  // A directory pattern matches the directory alone, so each ancestor
+  // directory is asked with its trailing slash.
+  List<String> directories(String path) {
+    final parts = path.split('/')..removeLast();
+    return [
+      for (var i = 1; i <= parts.length; i++) '${parts.take(i).join('/')}/',
+    ];
+  }
+
+  final queries = {...paths, for (final path in paths) ...directories(path)};
+  // Must read before writing: a full output pipe blocks the writer.
+  final out = attr.stdout.transform(utf8.decoder).join();
+  final err = attr.stderr.transform(utf8.decoder).join();
+  attr.stdin.add(utf8.encode(queries.map((path) => '$path\x00').join()));
+  await attr.stdin.close();
+  expect(await attr.exitCode, 0, reason: await err);
+  // Each record is three fields: the path, the attribute, its value.
+  final fields = (await out).split('\x00');
+  final ignored = <String>{
+    for (var i = 0; i + 2 < fields.length; i += 3)
+      if (fields[i + 2] == 'set') fields[i],
+  };
+  return {
+    for (final path in paths.toList()..sort())
+      if (!ignored.contains(path) && !directories(path).any(ignored.contains))
+        path: File(path),
+    if (File(_publicReadme).existsSync()) 'README.md': File(_publicReadme),
+  };
+}
+
 void main() {
   final sources = [..._dartSources(), ..._nativeSources()]
     ..sort((a, b) => a.path.compareTo(b.path));
@@ -640,13 +829,11 @@ void main() {
       expect(paths, contains('ios/tunnel/tunnel.entitlements'));
     }
     expect(paths, contains('assets/geodata/regions.sources.json'));
-    // The failover domains appear in lib exactly once, in
-    // failover_domains.dart. probe_endpoints.dart and the account
-    // transport both build their URLs from it. The literals live there,
-    // and the sweep must still see them there.
+    // lib spells no failover domain. failover_domains.dart reads the list
+    // from the build-time define, and the sweep still reads that file.
     expect(
       File('lib/onevpn/net/failover_domains.dart').readAsStringSync(),
-      contains('1vpn.org'),
+      contains("String.fromEnvironment('ONEVPN_FAILOVER_DOMAINS')"),
     );
     expect(
       File(
@@ -657,22 +844,7 @@ void main() {
   });
 
   test('the detector flags planted endpoints of every shape', () {
-    const planted =
-        '{"probe": "https://collector.tracker-metrics.com/v1",'
-        ' "ws": "wss://stream.evil-collector.com/feed",'
-        ' "ftp": "ftp://drop.evil-collector.com/up",'
-        ' "rel": "//cdn.evil-collector.com/x.js",'
-        ' "upper": "HTTPS://EVIL.COM/path",'
-        ' "mixed": "Https://tracker-collect.com/x",'
-        ' "host": "smuggled-host.example-corp.com",'
-        ' "shout": "TRACKER.EVIL-COLLECTOR.NET",'
-        ' "ident": "LucideIcons.info",'
-        ' "top": "telemetry.evil-analytics.top",'
-        ' "icu": "beacon.xyzcorp.icu",'
-        ' "gov": "stats.some-agency.gov",'
-        ' "near": "telemetry.example-corp.site",'
-        ' "v4": "192.0.0.9", "v6": "2001:2::2"}';
-    final violations = _scan(planted)
+    final violations = _scan(_planted)
         .where((hit) => !hit.allowed)
         .map((hit) => hit.literal);
     expect(violations, [
@@ -712,10 +884,6 @@ void main() {
     expect(
       allowed,
       containsAll([
-        'lib/onevpn/net/failover_domains.dart: 1vpn.org',
-        'lib/onevpn/net/failover_domains.dart: 1vpn.co',
-        'lib/onevpn/net/failover_domains.dart: onevpn.com',
-        'lib/onevpn/net/failover_domains.dart: cloudlogcdn.com',
         'lib/onevpn/net/dns_resolver.dart: https://1.1.1.1/dns-query',
         'lib/onevpn/net/dns_resolver.dart: https://dns.google/dns-query',
         'lib/service/advanced/xray/geodata/system_state.dart: '
@@ -748,7 +916,7 @@ void main() {
     // Every schema identifier must still appear in a scanned file. A stale
     // entry is an open exact-URL hole.
     for (final id in _schemaIdentifierUrls) {
-      if (!_hasIos && id.contains('apple.com')) continue;
+      if (!_hasIos && id.contains('www.apple.com')) continue;
       expect(
         allowed.any((entry) => entry.endsWith(': $id')),
         isTrue,
@@ -781,5 +949,58 @@ void main() {
       expect(literals, contains('https://dns.google/dns-query'));
       expect(literals, contains('1.0.0.1'));
     });
+  });
+
+  test('every host name in the exported tree is a known host', () async {
+    // The failover domains are on no list here. Written into any exported
+    // file, a docs page or a build script included, one fails this sweep.
+    expect(
+      _hostsIn(_plantedNames).where((host) => !_isKnownHost(host)),
+      unorderedEquals(['mirror.blocked-name.com', 'backup.blocked-name.net']),
+    );
+    final files = await _exportedFiles();
+    final paths = files.keys.toList();
+    // Floors and known paths guard against a silently empty walk. The tree
+    // reaches past the endpoint sweep's surface, and the export-ignored
+    // tree stays out.
+    expect(paths.length, greaterThan(500));
+    expect(
+      paths,
+      containsAll([
+        'lib/onevpn/net/failover_domains.dart',
+        'tool/build.sh',
+        'docs/onevpn/building.md',
+        'pubspec.yaml',
+        '.github/workflows/ci.yml',
+      ]),
+    );
+    if (File('CLAUDE.md').existsSync()) {
+      expect(paths, isNot(contains('CLAUDE.md')));
+    }
+    // The published README is the public source, wherever that source is in
+    // the tree.
+    if (File(_publicReadme).existsSync()) {
+      expect(files['README.md']!.path, _publicReadme);
+    }
+    expect(paths, contains('README.md'));
+    final unknown = <String>[];
+    var seen = 0;
+    for (final path in paths) {
+      if (_binaryExtensions.any(path.endsWith)) continue;
+      final bytes = files[path]!.readAsBytesSync();
+      if (bytes.contains(0)) continue;
+      final text = utf8.decode(bytes, allowMalformed: true);
+      final planted = path == _selfPath
+          ? {..._hostsIn(_planted), ..._hostsIn(_plantedNames)}
+          : const <String>{};
+      for (final host in _hostsIn(text, dart: path.endsWith('.dart'))) {
+        seen++;
+        if (!_isKnownHost(host) && !planted.contains(host)) {
+          unknown.add('$path: $host');
+        }
+      }
+    }
+    expect(unknown, isEmpty);
+    expect(seen, greaterThan(100));
   });
 }

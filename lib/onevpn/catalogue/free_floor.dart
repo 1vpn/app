@@ -122,6 +122,14 @@ const _compiledIn = <OneVpnApiLocation>[
         host: 'free-amsterdam-node-2.cloudwidecdn.com',
         realityServerName: 'www.cloudflare.com',
       ),
+      OneVpnApiServer(
+        host: 'free-amsterdam-node-3.cloudwidecdn.com',
+        realityServerName: 'www.cloudflare.com',
+      ),
+      OneVpnApiServer(
+        host: 'free-amsterdam-node-4.cloudwidecdn.com',
+        realityServerName: 'www.apple.com',
+      ),
     ],
   ),
   OneVpnApiLocation(
@@ -153,6 +161,14 @@ const _compiledIn = <OneVpnApiLocation>[
       OneVpnApiServer(
         host: 'free-los-angeles-node-2.cloudwidecdn.com',
         realityServerName: 'www.cloudflare.com',
+      ),
+      OneVpnApiServer(
+        host: 'free-los-angeles-node-3.cloudwidecdn.com',
+        realityServerName: 'www.cloudflare.com',
+      ),
+      OneVpnApiServer(
+        host: 'free-los-angeles-node-4.cloudwidecdn.com',
+        realityServerName: 'www.apple.com',
       ),
     ],
   ),

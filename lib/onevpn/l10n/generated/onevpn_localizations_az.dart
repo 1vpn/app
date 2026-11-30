@@ -775,6 +775,14 @@ class OneVpnLocalizationsAz extends OneVpnLocalizations {
       'iad': 'Vaşinqton',
       'bos': 'Boston',
       'edi': 'Edinburq',
+      'gyd': 'Bakı',
+      'tas': 'Daşkənd',
+      'tll': 'Tallin',
+      'bru': 'Brüssel',
+      'ath': 'Afina',
+      'sof': 'Sofiya',
+      'vie': 'Vyana',
+      'jhb': 'Cohor-Bahru',
       'other': '$name',
     });
     return '$_temp0';

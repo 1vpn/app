@@ -6,6 +6,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/constants/preferences.dart';
 import 'package:onexray/onevpn/net/api_transport.dart';
+import 'package:onexray/onevpn/net/failover_domains.dart';
 import 'package:onexray/onevpn/net/probe_endpoints.dart';
 import 'package:onexray/service/shared/ping/state.dart';
 // ignore: depend_on_referenced_packages
@@ -13,20 +14,24 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../support/failover_domains.dart';
+
 void main() {
+  useTestFailoverDomains();
+
   test('the endpoint list pins the failover domains in order', () {
     expect(ProbeEndpoints.urls, const [
       'https://1vpn.org/ping/',
-      'https://1vpn.co/ping/',
-      'https://onevpn.com/ping/',
-      'https://cloudlogcdn.com/ping/',
+      'https://second.test/ping/',
+      'https://third.test/ping/',
+      'https://fourth.test/ping/',
     ]);
   });
 
   group('the resolved probe URL', () {
     OneVpnApiTransport transport(
       String? remembered, {
-      OneVpnApiEnvironment environment = OneVpnApiEnvironment.production,
+      OneVpnApiEnvironment? environment,
     }) => OneVpnApiTransport(
       environment: environment,
       memory: OneVpnEphemeralDomainMemory(remembered),
@@ -34,8 +39,8 @@ void main() {
 
     test('a remembered backup answers its ping URL', () async {
       expect(
-        await ProbeEndpoints.resolve(transport: transport('onevpn.com')),
-        'https://onevpn.com/ping/',
+        await ProbeEndpoints.resolve(transport: transport('third.test')),
+        'https://third.test/ping/',
       );
     });
 
@@ -109,13 +114,45 @@ void main() {
     });
 
     test('the probe URL follows the remembered domain', () async {
-      await const OneVpnPrefsDomainMemory().write('1vpn.co');
+      await const OneVpnPrefsDomainMemory().write('second.test');
 
       final state = PingState();
       expect(state.realUrl, ProbeEndpoints.urls.first);
       await state.readFromPreferences();
 
-      expect(state.realUrl, 'https://1vpn.co/ping/');
+      expect(state.realUrl, 'https://second.test/ping/');
+    });
+  });
+
+  group('a build with no failover domain', () {
+    setUp(() {
+      OneVpnFailoverDomains.debugDomains = const [];
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+    });
+    tearDown(() => OneVpnFailoverDomains.debugDomains = kTestFailoverDomains);
+
+    test('the list holds the unconfigured URL alone', () {
+      expect(ProbeEndpoints.urls, [ProbeEndpoints.unconfigured]);
+      expect(Uri.parse(ProbeEndpoints.unconfigured).host, endsWith('.invalid'));
+    });
+
+    test('a stale record resolves to the unconfigured URL', () async {
+      final transport = OneVpnApiTransport(
+        memory: OneVpnEphemeralDomainMemory('second.test'),
+      );
+
+      expect(
+        await ProbeEndpoints.resolve(transport: transport),
+        ProbeEndpoints.unconfigured,
+      );
+    });
+
+    test('the ping state probes the unconfigured URL', () async {
+      final state = PingState();
+      await state.readFromPreferences();
+
+      expect(state.realUrl, ProbeEndpoints.unconfigured);
     });
   });
 }

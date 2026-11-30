@@ -757,6 +757,14 @@ class OneVpnLocalizationsZh extends OneVpnLocalizations {
       'iad': '华盛顿',
       'bos': '波士顿',
       'edi': '爱丁堡',
+      'gyd': '巴库',
+      'tas': '塔什干',
+      'tll': '塔林',
+      'bru': '布鲁塞尔',
+      'ath': '雅典',
+      'sof': '索非亚',
+      'vie': '维也纳',
+      'jhb': '新山',
       'other': '$name',
     });
     return '$_temp0';
@@ -1529,6 +1537,14 @@ class OneVpnLocalizationsZhHant extends OneVpnLocalizationsZh {
       'iad': '華盛頓',
       'bos': '波士頓',
       'edi': '愛丁堡',
+      'gyd': '巴庫',
+      'tas': '塔什干',
+      'tll': '塔林',
+      'bru': '布魯塞爾',
+      'ath': '雅典',
+      'sof': '索菲亞',
+      'vie': '維也納',
+      'jhb': '新山',
       'other': '$name',
     });
     return '$_temp0';

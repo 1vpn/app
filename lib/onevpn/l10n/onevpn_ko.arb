@@ -517,9 +517,9 @@
   "@onevpnPrivacyChoices": {
     "description": "Provisional 2026-10-13. Source: fresh."
   },
-  "onevpnCityName": "{code, select, ams {암스테르담} sgp {싱가포르} lax {로스앤젤레스} mel {멜버른} syd {시드니} sao {상파울루} yto {토론토} scl {산티아고} cdg {파리} fra {프랑크푸르트} del {델리} bom {뭄바이} blr {벵갈루루} tlv {텔아비브} itm {오사카} nrt {도쿄} mex {멕시코시티} waw {바르샤바} jnb {요하네스버그} icn {서울} mad {마드리드} sto {스톡홀름} lhr {런던} man {맨체스터} ord {시카고} dfw {댈러스} sea {시애틀} sjc {샌프란시스코} mia {마이애미} hnl {호놀룰루} ewr {뉴욕} atl {애틀랜타} hkg {홍콩} zrh {취리히} gva {제네바} svo {모스크바} led {상트페테르부르크} hel {헬싱키} tpe {타이베이} dxb {두바이} kbp {키이우} ist {이스탄불} otp {부쿠레슈티} los {라고스} pty {파나마시티} kef {레이캬비크} ber {베를린} ala {알마티} tbs {트빌리시} kul {쿠알라룸푸르} bkk {방콕} cgk {자카르타} mnl {마닐라} nbo {나이로비} mxp {밀라노} dub {더블린} lis {리스본} lux {룩셈부르크} eze {부에노스아이레스} akl {오클랜드} yul {몬트리올} yvr {밴쿠버} den {덴버} phx {피닉스} iad {워싱턴 D.C.} bos {보스턴} edi {에든버러} other {{name}}}",
+  "onevpnCityName": "{code, select, ams {암스테르담} sgp {싱가포르} lax {로스앤젤레스} mel {멜버른} syd {시드니} sao {상파울루} yto {토론토} scl {산티아고} cdg {파리} fra {프랑크푸르트} del {델리} bom {뭄바이} blr {벵갈루루} tlv {텔아비브} itm {오사카} nrt {도쿄} mex {멕시코시티} waw {바르샤바} jnb {요하네스버그} icn {서울} mad {마드리드} sto {스톡홀름} lhr {런던} man {맨체스터} ord {시카고} dfw {댈러스} sea {시애틀} sjc {샌프란시스코} mia {마이애미} hnl {호놀룰루} ewr {뉴욕} atl {애틀랜타} hkg {홍콩} zrh {취리히} gva {제네바} svo {모스크바} led {상트페테르부르크} hel {헬싱키} tpe {타이베이} dxb {두바이} kbp {키이우} ist {이스탄불} otp {부쿠레슈티} los {라고스} pty {파나마시티} kef {레이캬비크} ber {베를린} ala {알마티} tbs {트빌리시} kul {쿠알라룸푸르} bkk {방콕} cgk {자카르타} mnl {마닐라} nbo {나이로비} mxp {밀라노} dub {더블린} lis {리스본} lux {룩셈부르크} eze {부에노스아이레스} akl {오클랜드} yul {몬트리올} yvr {밴쿠버} den {덴버} phx {피닉스} iad {워싱턴 D.C.} bos {보스턴} edi {에든버러} gyd {바쿠} tas {타슈켄트} tll {탈린} bru {브뤼셀} ath {아테네} sof {소피아} vie {비엔나} jhb {조호르바루} other {{name}}}",
   "@onevpnCityName": {
-    "description": "Provisional 2026-10-13. Source: v2 values-ko/strings.xml for the 32 v2 city codes, fresh for the 35 new city codes."
+    "description": "Provisional 2026-10-13. Source: v2 values-ko/strings.xml for the 32 v2 city codes, fresh for the 35 new city codes. Provisional 2026-11-24. Source: fresh for the 8 city codes gyd, tas, tll, bru, ath, sof, vie, jhb."
   },
   "onevpnEnjoyingQuestion": "1VPN이 마음에 드시나요?",
   "@onevpnEnjoyingQuestion": {

@@ -763,6 +763,14 @@ class OneVpnLocalizationsKo extends OneVpnLocalizations {
       'iad': '워싱턴 D.C.',
       'bos': '보스턴',
       'edi': '에든버러',
+      'gyd': '바쿠',
+      'tas': '타슈켄트',
+      'tll': '탈린',
+      'bru': '브뤼셀',
+      'ath': '아테네',
+      'sof': '소피아',
+      'vie': '비엔나',
+      'jhb': '조호르바루',
       'other': '$name',
     });
     return '$_temp0';

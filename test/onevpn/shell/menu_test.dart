@@ -62,6 +62,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../support/failover_domains.dart';
 import '../support/localizations.dart';
 import '../support/viewports.dart';
 
@@ -174,6 +175,8 @@ Future<void> _pump(
 }
 
 void main() {
+  useTestFailoverDomains();
+
   final l = OneVpnLocalizationsEn();
 
   testWidgets('the menu carries a Direct regions item routing to the picker', (
@@ -747,7 +750,8 @@ void main() {
   });
 
   group('the backup domain', () {
-    final transport = OneVpnApiTransport.instance;
+    // Late: the process transport must start after the test list is set.
+    late final transport = OneVpnApiTransport.instance;
 
     setUp(() {
       final previous = SharedPreferencesAsyncPlatform.instance;

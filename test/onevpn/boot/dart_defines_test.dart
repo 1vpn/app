@@ -6,12 +6,13 @@
 // the empty-string fallbacks. The suite never reads that file, on any
 // machine.
 //
-// This suite pins five silent breaks:
+// This suite pins six silent breaks:
 //
 // - a template that drifts from the names the code reads
 // - an app build that stops passing the file
 // - a test run that starts passing the file
 // - an app build that skips the free node guard
+// - an app build that skips the failover domain guard
 // - an ignore rule that lets a real file with a key be committed
 
 import 'dart:convert';
@@ -40,6 +41,7 @@ const _defineSites = <String, String>{
   'ONEVPN_PBK': 'lib/onevpn/catalogue/free_floor.dart',
   'ONEVPN_SID': 'lib/onevpn/catalogue/free_floor.dart',
   'ONEVPN_FREE_NODE_IPS': 'lib/onevpn/catalogue/free_floor.dart',
+  'ONEVPN_FAILOVER_DOMAINS': 'lib/onevpn/net/failover_domains.dart',
   'ONEVPN_FAKE_PURCHASES': 'lib/onevpn/purchase/purchase_backend.dart',
   'ONEVPN_ADMOB_APP_ID_ANDROID': 'tool/admob.gradle',
   'ONEVPN_ADMOB_INTERSTITIAL_ANDROID': 'lib/onevpn/ads/admob_ad_gateway.dart',
@@ -176,6 +178,33 @@ void main() {
         lines.indexWhere((line) => _appBuild(line, command)),
         greaterThan(guard),
         reason: '$command must run after the free node guard',
+      );
+    }
+  });
+
+  test('the app builds run the failover domain guard before they build', () {
+    final lines = build.split('\n').map((line) => line.trim()).toList();
+    final guard = lines.indexOf(
+      '$_dart run tool/check_failover_domains.dart "\$DEFINE_FILE" "\$MODE"',
+    );
+
+    expect(guard, greaterThan(1));
+    // The guard runs for the three app builds and never for the suite. The
+    // mode tells it whether the build is the release.
+    expect(
+      lines[guard - 2],
+      'if [ "\$MODE" = "--apk" ] || [ "\$MODE" = "--ios" ] || '
+      '[ "\$MODE" = "--aab" ]; then',
+    );
+    for (final command in const [
+      '$_flutter build apk',
+      '$_flutter build ios',
+      '$_flutter build appbundle',
+    ]) {
+      expect(
+        lines.indexWhere((line) => _appBuild(line, command)),
+        greaterThan(guard),
+        reason: '$command must run after the failover domain guard',
       );
     }
   });

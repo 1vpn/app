@@ -4,7 +4,7 @@
 // `NetClient` is the geodata downloader. It is one process-wide singleton
 // with a 60 s receive timeout and a download user agent. The account API
 // sends small, latency-sensitive requests before any tunnel exists. The
-// transport walks each request across four domains, with a per-attempt
+// transport walks each request across the failover domains, with a per-attempt
 // bound from its own constant. The shared client would hand those requests
 // the downloader's timeouts. It would also couple two unrelated network
 // surfaces through one mutable singleton.

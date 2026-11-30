@@ -17,6 +17,7 @@ import 'package:onexray/onevpn/data/account_api.dart';
 import 'package:onexray/onevpn/net/api_transport.dart';
 
 import '../account/support.dart';
+import '../support/failover_domains.dart';
 
 /// Records every request and answers it unless [answers] is false.
 class _Adapter implements HttpClientAdapter {
@@ -46,6 +47,8 @@ class _Adapter implements HttpClientAdapter {
 }
 
 void main() {
+  useTestFailoverDomains();
+
   final launchedAt = DateTime.utc(2026, 10, 6, 12);
   late _Adapter adapter;
   late OneVpnEphemeralReachabilityStamp stamp;

@@ -3,6 +3,20 @@
 One entry per release, newest first. Each entry states the version, the date of its cut and the
 upstream pin. Its notes list each change with the platforms it affects.
 
+## 3.0.3 - 2026-11-26
+
+Upstream pin: `fb988b89c04e8411c0558ae0d2ee2b7c1ec3ba1f`
+
+Platforms: Android.
+
+- Updated failover domains. (Android)
+- The app no longer downloads region data unless you use Direct Regions. (Android)
+- Server locations in Austria, Azerbaijan, Belgium, Bulgaria, Estonia, Greece and Uzbekistan
+  show their flag, and Athens, Baku, Brussels, Johor Bahru, Sofia, Tallinn, Tashkent and Vienna
+  show their name in the app language. (Android)
+- Devices on your local network, such as printers, casting and your router's page, stay
+  reachable while the VPN is connected. (Android)
+
 ## 3.0.2 - 2026-11-19
 
 Upstream pin: `fb988b89c04e8411c0558ae0d2ee2b7c1ec3ba1f`

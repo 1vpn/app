@@ -25,6 +25,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 // ignore: depend_on_referenced_packages
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import '../support/failover_domains.dart';
 import '../support/localizations.dart';
 
 /// Records each launch request and answers with the configured outcome.
@@ -111,6 +112,8 @@ Future<void> _open(
 }
 
 void main() {
+  useTestFailoverDomains();
+
   testWidgets('a supported browser view opens the page once, in the view', (
     tester,
   ) async {
@@ -189,12 +192,12 @@ void main() {
           );
         }
       }
-      await memory.write('cloudlogcdn.com');
+      await memory.write('fourth.test');
       expect(
         await resolved(OneVpnLinks.passwordReset),
-        'https://cloudlogcdn.com/password-reset-request/',
+        'https://fourth.test/password-reset-request/',
       );
-      expect(await resolved(OneVpnLinks.faq), 'https://cloudlogcdn.com/#faq');
+      expect(await resolved(OneVpnLinks.faq), 'https://fourth.test/#faq');
     });
 
     test('with no remembered domain every page is its constant', () async {
@@ -205,6 +208,25 @@ void main() {
         expect(await OneVpnLinks.resolve(page, transport: transport), page);
       }
     });
+
+    test(
+      'a list without the site domain keeps every page on the site',
+      () async {
+        OneVpnFailoverDomains.debugDomains = const [
+          'second.test',
+          'third.test',
+        ];
+        addTearDown(
+          () => OneVpnFailoverDomains.debugDomains = kTestFailoverDomains,
+        );
+        final transport = OneVpnApiTransport(
+          memory: OneVpnEphemeralDomainMemory('third.test'),
+        );
+        for (final page in _pages) {
+          expect(await OneVpnLinks.resolve(page, transport: transport), page);
+        }
+      },
+    );
 
     test('a failed read falls back to the constant', () async {
       final transport = _ScriptedTransport(null);
@@ -218,8 +240,8 @@ void main() {
       () async {
         for (final base in const [
           'https://mirror.example.com',
-          'https://1vpn.co.example.com',
-          'http://1vpn.co',
+          'https://second.test.example.com',
+          'http://second.test',
           '',
         ]) {
           final transport = _ScriptedTransport(base);
@@ -235,7 +257,7 @@ void main() {
     );
 
     test('a page off the 1vpn domains stays as given', () async {
-      final transport = _ScriptedTransport('https://1vpn.co');
+      final transport = _ScriptedTransport('https://second.test');
       expect(
         await OneVpnLinks.resolve(
           OneVpnStoreLinks.playSubscriptions,
@@ -255,15 +277,15 @@ void main() {
       const memory = OneVpnPrefsDomainMemory();
       final launcher = _FakeLauncher(browserViewSupported: true);
 
-      await memory.write('1vpn.co');
+      await memory.write('second.test');
       await _open(tester, launcher, OneVpnLinks.account);
-      await memory.write('cloudlogcdn.com');
+      await memory.write('fourth.test');
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
       expect(launcher.launches.map((launch) => launch.$1), [
-        'https://1vpn.co/account/',
-        'https://cloudlogcdn.com/account/',
+        'https://second.test/account/',
+        'https://fourth.test/account/',
       ]);
     });
   });

@@ -34,6 +34,7 @@ import libXray.DialerController
 import libXray.LibXray
 import net.yuandev.onexray.MainActivity
 import net.yuandev.onexray.R
+import net.yuandev.onexray.onevpn.OneVpnRoutes
 import net.yuandev.onexray.onevpn.OneVpnServiceDelegate
 import net.yuandev.onexray.pigeon.JsonTool
 import net.yuandev.onexray.pigeon.LibXrayInvokeRequest
@@ -436,8 +437,8 @@ class OneVpnService : VpnService() {
 
     private fun setIPAndDns(tun: TunJson, builder: Builder) {
         builder.addAddress(IPV4_ADDRESS, 15)
-            .addRoute("0.0.0.0", 0)
             .setMtu(tunMtu)
+        OneVpnRoutes.addIpv4Routes(builder)
         tun.tunDnsIPv4?.let {
             builder.addDnsServer(it)
         }
@@ -445,7 +446,7 @@ class OneVpnService : VpnService() {
         tun.enableIPv6?.let {
             if (it) {
                 builder.addAddress(IPV6_ADDRESS, 64)
-                    .addRoute("::", 0)
+                OneVpnRoutes.addIpv6Routes(builder)
                 tun.tunDnsIPv6?.let { dnsIPv6 ->
                     builder.addDnsServer(dnsIPv6)
                 }

@@ -993,7 +993,7 @@ void main() {
       for (final location in ips.applyTo(kOneVpnFreeCatalogue))
         ...OneVpnLocation.fromApi(location, freeTier: true).servers,
     ];
-    expect(servers, hasLength(6));
+    expect(servers, hasLength(10));
 
     for (final server in servers) {
       for (final platform in [

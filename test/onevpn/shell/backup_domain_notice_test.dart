@@ -50,11 +50,11 @@ void main() {
 
   testWidgets('reads the localized line with the bare host as a muted text '
       'button', (tester) async {
-    await pump(tester, ValueNotifier<String?>('1vpn.co'));
+    await pump(tester, ValueNotifier<String?>('second.test'));
 
     expect(
       tester.widget<Text>(text).data,
-      'Main domain is unreachable. Using backup: 1vpn.co',
+      'Main domain is unreachable. Using backup: second.test',
     );
     final button = find.byType(TextButton);
     final style = tester.widget<TextButton>(button).style!;
@@ -65,7 +65,7 @@ void main() {
   });
 
   test('the right-to-left locales isolate the host', () {
-    const host = '1vpn.co';
+    const host = 'second.test';
     for (final code in ['fa', 'ar', 'ur']) {
       final line = lookupOneVpnLocalizations(Locale(code))
           .onevpnBackupDomainBlocked(host);
@@ -74,12 +74,12 @@ void main() {
   });
 
   testWidgets('a tap opens the backup domain', (tester) async {
-    await pump(tester, ValueNotifier<String?>('1vpn.co'));
+    await pump(tester, ValueNotifier<String?>('second.test'));
 
     await tester.tap(text);
     await tester.pump();
 
-    expect(opened, [Uri.parse('https://1vpn.co/')]);
+    expect(opened, [Uri.parse('https://second.test/')]);
   });
 
   testWidgets('follows the live value', (tester) async {
@@ -87,9 +87,9 @@ void main() {
     await pump(tester, backup);
     expect(text, findsNothing);
 
-    backup.value = 'onevpn.com';
+    backup.value = 'third.test';
     await tester.pump();
-    expect(tester.widget<Text>(text).data, endsWith('onevpn.com'));
+    expect(tester.widget<Text>(text).data, endsWith('third.test'));
 
     backup.value = null;
     await tester.pump();

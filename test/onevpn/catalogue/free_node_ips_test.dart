@@ -263,7 +263,7 @@ void main() {
 
   group('the free catalogue', () {
     test('the host list is the catalogue hosts, lowercased', () {
-      expect(kOneVpnFreeHosts, hasLength(6));
+      expect(kOneVpnFreeHosts, hasLength(10));
       expect(kOneVpnFreeHosts, [for (final h in _freeHosts()) h.toLowerCase()]);
     });
 
@@ -272,7 +272,7 @@ void main() {
         '${_completeDefine()},free-node.example.invalid=192.0.2.9',
       );
 
-      expect(ips.byHost, hasLength(6));
+      expect(ips.byHost, hasLength(10));
       expect(ips.unknown, <String>['free-node.example.invalid']);
     });
 
@@ -309,7 +309,7 @@ void main() {
           ...OneVpnLocation.fromApi(location, freeTier: true).servers,
       ];
 
-      expect(hosts, hasLength(6));
+      expect(hosts, hasLength(10));
       expect(servers.map((s) => s.host), hosts);
       for (final (i, server) in servers.indexed) {
         expect(server.ip, '192.0.2.${i + 1}', reason: server.host);

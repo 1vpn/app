@@ -1,5 +1,5 @@
-The squares ae ge id ie is it ke kz my ng nz pa ph th tr tw ua in this directory
-derive from flag-icons, flags/1x1, commit 086f7e97d657358203916dbe84f61c2bccaa81eb,
+The squares ae at az be bg ee ge gr id ie is it ke kz my ng nz pa ph th tr tw ua uz
+in this directory derive from flag-icons, flags/1x1, commit 086f7e97d657358203916dbe84f61c2bccaa81eb,
 recoloured by tool/flags/generate.py. flag-icons is under the MIT License:
 
 The MIT License (MIT)

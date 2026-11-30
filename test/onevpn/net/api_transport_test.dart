@@ -21,6 +21,8 @@ import 'package:onexray/onevpn/model/user_data.dart';
 import 'package:onexray/onevpn/net/api_transport.dart';
 import 'package:onexray/onevpn/net/failover_domains.dart';
 
+import '../support/failover_domains.dart';
+
 /// Records every request and replies from a handler keyed on the host.
 class _FakeAdapter implements HttpClientAdapter {
   _FakeAdapter(this.handler);
@@ -187,18 +189,14 @@ Future<OneVpnApiResult<Map<String, dynamic>>> _get(
 ) => transport.send(method: 'POST', path: 'get_user_data_api/');
 
 void main() {
-  const domains = <String>[
-    '1vpn.org',
-    '1vpn.co',
-    'onevpn.com',
-    'cloudlogcdn.com',
-  ];
+  const domains = kTestFailoverDomains;
+  useTestFailoverDomains();
 
   group('the shared domain list', () {
     // [OneVpnFailoverDomains] is the single source of the domain list.
-    // The probe URL list derives from the same list. This test pins its
-    // order for the transport walk.
-    test('the transport walks the failover domains in the pinned order', () {
+    // The probe URL list derives from the same list. The production
+    // environment walks it in its order.
+    test('the transport walks the failover domains in the list order', () {
       expect(OneVpnFailoverDomains.all, domains);
       expect(OneVpnApiEnvironment.production.domains, domains);
       expect(OneVpnApiEnvironment.production.basePath, '/api');
@@ -223,6 +221,46 @@ void main() {
     });
   });
 
+  group('a build with no failover domain', () {
+    OneVpnApiTransport empty(_FakeAdapter adapter, {String? remembered}) =>
+        OneVpnApiTransport(
+          environment: const OneVpnApiEnvironment(domains: <String>[]),
+          memory: OneVpnEphemeralDomainMemory(remembered),
+          reachabilityStamp: OneVpnEphemeralReachabilityStamp(),
+          dio: Dio()..httpClientAdapter = adapter,
+        );
+
+    test('the production environment is empty without the define', () {
+      OneVpnFailoverDomains.debugDomains = null;
+      addTearDown(() => OneVpnFailoverDomains.debugDomains = domains);
+
+      expect(OneVpnApiEnvironment.production.domains, isEmpty);
+    });
+
+    test('a call ends unreachable and dials nothing', () async {
+      final h = _harness((_) async => _json(200, _userDataBody));
+      final transport = empty(h.adapter);
+
+      final result = await _get(transport);
+
+      expect(result, isA<OneVpnApiUnreachable<Map<String, dynamic>>>());
+      expect((result as OneVpnApiUnreachable).attempts, isEmpty);
+      expect(await transport.probeReachability(), isNull);
+      expect(h.adapter.hosts, isEmpty);
+      expect(transport.backupDomainInUse.value, isNull);
+    });
+
+    test('the notice stays clear and the base URL throws', () async {
+      final h = _harness((_) async => _json(200, _userDataBody));
+      final transport = empty(h.adapter, remembered: 'second.test');
+
+      await transport.refreshBackupDomainNotice();
+
+      expect(transport.backupDomainInUse.value, isNull);
+      expect(transport.activeBaseUrl(), throwsStateError);
+    });
+  });
+
   group('domain failover', () {
     test('uses the primary and stops there when it answers', () async {
       final h = _harness((_) async => _json(200, _userDataBody));
@@ -243,12 +281,13 @@ void main() {
       final result = await _get(h.transport);
 
       expect(result, isA<OneVpnApiSuccess<Map<String, dynamic>>>());
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
     });
 
     test('falls over when the connection itself fails', () async {
       final h = _harness((options) async {
-        if (options.uri.host == '1vpn.org' || options.uri.host == '1vpn.co') {
+        if (options.uri.host == '1vpn.org' ||
+            options.uri.host == 'second.test') {
           throw DioException(
             requestOptions: options,
             type: DioExceptionType.connectionTimeout,
@@ -260,7 +299,11 @@ void main() {
       final result = await _get(h.transport);
 
       expect(result, isA<OneVpnApiSuccess<Map<String, dynamic>>>());
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co', 'onevpn.com']);
+      expect(h.adapter.hosts, <String>[
+        '1vpn.org',
+        'second.test',
+        'third.test',
+      ]);
     });
 
     test('reports every domain it tried when all of them fail', () async {
@@ -328,31 +371,31 @@ void main() {
       final result = await OneVpnAccountApi(transport: h.transport)
           .fetchUserData(authToken: 'token-old');
 
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
       expect(result, isA<OneVpnApiSuccess<OneVpnUserData>>());
     });
 
     test('a dropped connection on the remembered backup ends the rotation '
         'there and keeps the record', () async {
       final h = _harness((options) async {
-        if (options.uri.host == '1vpn.co') {
+        if (options.uri.host == 'second.test') {
           throw DioException(
             requestOptions: options,
             type: DioExceptionType.connectionError,
           );
         }
         return _json(401, rejected);
-      }, sticky: '1vpn.co');
+      }, sticky: 'second.test');
 
       final result = await rotate(h.transport);
 
-      expect(h.adapter.hosts, <String>['1vpn.co']);
+      expect(h.adapter.hosts, <String>['second.test']);
       expect(result, isA<OneVpnApiUnreachable<String>>());
       expect(
         (result as OneVpnApiUnreachable<String>).description,
         contains('connection error'),
       );
-      expect(await h.memory.read(), '1vpn.co');
+      expect(await h.memory.read(), 'second.test');
     });
 
     test('a non-answer on the main domain ends the rotation there', () async {
@@ -380,15 +423,15 @@ void main() {
         );
 
         await _get(h.transport);
-        expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
-        expect(await h.memory.read(), '1vpn.co');
+        expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
+        expect(await h.memory.read(), 'second.test');
 
         h.adapter.requests.clear();
         await _get(h.transport);
 
         // The second call dials the remembered domain first and skips
         // 1vpn.org.
-        expect(h.adapter.hosts, <String>['1vpn.co']);
+        expect(h.adapter.hosts, <String>['second.test']);
       },
     );
 
@@ -410,17 +453,17 @@ void main() {
       'still walks the rest of the list if the remembered domain dies',
       () async {
         final h = _harness(
-          (options) async => options.uri.host == 'onevpn.com'
+          (options) async => options.uri.host == 'third.test'
               ? _json(503, <String, dynamic>{})
               : _json(200, _userDataBody),
-          sticky: 'onevpn.com',
+          sticky: 'third.test',
         );
 
         await _get(h.transport);
 
         // Sticky first, then the configured order with the sticky one
         // removed.
-        expect(h.adapter.hosts, <String>['onevpn.com', '1vpn.org']);
+        expect(h.adapter.hosts, <String>['third.test', '1vpn.org']);
       },
     );
   });
@@ -459,7 +502,7 @@ void main() {
       final result = await _get(h.transport);
 
       expect(result, isA<OneVpnApiSuccess<Map<String, dynamic>>>());
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
     });
 
     test('fails over past a block page that answers 200', () async {
@@ -474,7 +517,7 @@ void main() {
       final result = await _get(h.transport);
 
       expect(result, isA<OneVpnApiSuccess<Map<String, dynamic>>>());
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
     });
 
     test('a 2xx that is not a JSON object never counts as an answer', () async {
@@ -621,9 +664,9 @@ void main() {
       final result = await _get(h.transport);
 
       expect(result, isA<OneVpnApiSuccess<Map<String, dynamic>>>());
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
       // The domain that tried to redirect us is not the sticky winner.
-      expect(await h.memory.read(), '1vpn.co');
+      expect(await h.memory.read(), 'second.test');
     });
 
     test('the report names the status that was refused', () async {
@@ -740,8 +783,8 @@ void main() {
 
     test('a fresh record is used', () {
       expect(
-        read(record('1vpn.co', now.subtract(const Duration(days: 6)))),
-        '1vpn.co',
+        read(record('second.test', now.subtract(const Duration(days: 6)))),
+        'second.test',
       );
     });
 
@@ -749,7 +792,7 @@ void main() {
       // The TTL bounds a demotion. One transient outage pins a fallback
       // for at most seven days.
       expect(
-        read(record('1vpn.co', now.subtract(const Duration(days: 8)))),
+        read(record('second.test', now.subtract(const Duration(days: 8)))),
         isNull,
       );
     });
@@ -757,7 +800,10 @@ void main() {
     test('a timestamp from the future is treated as stale', () {
       // Phone clocks move backwards routinely. A future timestamp reads as
       // stale, so it never pins the domain until wall time catches up.
-      expect(read(record('1vpn.co', now.add(const Duration(days: 1)))), isNull);
+      expect(
+        read(record('second.test', now.add(const Duration(days: 1)))),
+        isNull,
+      );
     });
 
     test('absent, unparseable and incomplete records all mean "no memory"', () {
@@ -765,7 +811,7 @@ void main() {
       expect(read(''), isNull);
       expect(read('not json'), isNull);
       expect(read('[]'), isNull);
-      expect(read('{"domain":"1vpn.co"}'), isNull);
+      expect(read('{"domain":"second.test"}'), isNull);
       expect(read('{"at":123}'), isNull);
       expect(read('{"domain":"","at":123}'), isNull);
     });
@@ -787,11 +833,11 @@ void main() {
             ? _json(503, <String, dynamic>{})
             : _json(200, _userDataBody);
 
-        // Day 0: the primary fails, and 1vpn.co wins and is remembered.
+        // Day 0: the primary fails, and second.test wins and is remembered.
         final day0 = _harness(handler, memory: memory);
         await _get(day0.transport);
-        expect(day0.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
-        expect(await memory.read(), '1vpn.co');
+        expect(day0.adapter.hosts, <String>['1vpn.org', 'second.test']);
+        expect(await memory.read(), 'second.test');
 
         // Days 1 to 7: one app launch a day. Each launch builds a new
         // transport, because a cold start resets any in-process write guard.
@@ -799,7 +845,7 @@ void main() {
           now = now.add(const Duration(days: 1));
           final h = _harness(handler, memory: memory);
           await _get(h.transport);
-          expect(h.adapter.hosts, <String>['1vpn.co'], reason: 'day $day');
+          expect(h.adapter.hosts, <String>['second.test'], reason: 'day $day');
         }
 
         // Day 8 is past the 7-day TTL, measured from the failover. The
@@ -822,22 +868,22 @@ void main() {
         // would freeze on the first domain that ever won.
         var now = DateTime.utc(2026, 8, 1, 9);
         final memory = _ClockedMemory(() => now);
-        await memory.write('1vpn.co');
+        await memory.write('second.test');
 
         now = now.add(const Duration(days: 6));
         final h = _harness(
-          (options) async => options.uri.host == 'onevpn.com'
+          (options) async => options.uri.host == 'third.test'
               ? _json(200, _userDataBody)
               : _json(503, <String, dynamic>{}),
           memory: memory,
         );
         await _get(h.transport);
 
-        expect(await memory.read(), 'onevpn.com');
+        expect(await memory.read(), 'third.test');
         // Six more days: inside the TTL of the second failover, and past
         // the TTL of the first.
         now = now.add(const Duration(days: 6));
-        expect(await memory.read(), 'onevpn.com');
+        expect(await memory.read(), 'third.test');
       },
     );
 
@@ -858,7 +904,7 @@ void main() {
       );
 
       await _get(h.transport);
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
 
       // NTP corrects the clock back an hour. The test keeps one transport
       // throughout: one process, no cold start.
@@ -872,10 +918,10 @@ void main() {
       // leaves a fresh record behind, so the next call is sticky again.
       expect(h.adapter.hosts, <String>[
         '1vpn.org',
-        '1vpn.co',
+        'second.test',
         '1vpn.org',
-        '1vpn.co',
-        '1vpn.co',
+        'second.test',
+        'second.test',
       ]);
       expect(memory.writes, 2, reason: 'the failover, then the re-stamp');
     });
@@ -886,11 +932,11 @@ void main() {
       // inheriting an age of eight days.
       var now = DateTime.utc(2026, 8, 1, 9);
       final memory = _ClockedMemory(() => now);
-      await memory.write('1vpn.co');
+      await memory.write('second.test');
       now = now.add(const Duration(days: 8));
 
       final h = _harness(
-        (options) async => options.uri.host == '1vpn.co'
+        (options) async => options.uri.host == 'second.test'
             ? _json(200, _userDataBody)
             : _json(503, <String, dynamic>{}),
         memory: memory,
@@ -898,10 +944,10 @@ void main() {
       await _get(h.transport);
 
       // The walk starts from the top because the record is stale, and
-      // 1vpn.co wins again.
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      // second.test wins again.
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
       expect(memory.writes, 2);
-      expect(await memory.read(), '1vpn.co');
+      expect(await memory.read(), 'second.test');
     });
   });
 
@@ -950,7 +996,7 @@ void main() {
       final result = await _get(transport);
 
       expect(result, isA<OneVpnApiSuccess<Map<String, dynamic>>>());
-      expect(adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(adapter.hosts, <String>['1vpn.org', 'second.test']);
     });
 
     test('a caller that set its own timeout keeps it', () async {
@@ -992,24 +1038,24 @@ void main() {
 
       expect(h.transport.backupDomainInUse.value, isNull);
 
-      // The primary is blocked and 1vpn.co wins.
+      // The primary is blocked and second.test wins.
       await _get(h.transport);
-      expect(h.transport.backupDomainInUse.value, '1vpn.co');
+      expect(h.transport.backupDomainInUse.value, 'second.test');
 
       // The second call goes straight to the sticky domain and rewrites
       // nothing. The notice still stands.
       await _get(h.transport);
-      expect(h.transport.backupDomainInUse.value, '1vpn.co');
+      expect(h.transport.backupDomainInUse.value, 'second.test');
 
       // The block lifts, the backup goes away, and the walk reaches the
       // primary again. The notice clears.
-      blocked = <String>{'1vpn.co'};
+      blocked = <String>{'second.test'};
       await _get(h.transport);
       expect(h.transport.backupDomainInUse.value, isNull);
 
       expect(
         seen,
-        <String?>['1vpn.co', null],
+        <String?>['second.test', null],
         reason:
             'and it must notify only when the answer actually changed — a '
             'banner that rebuilds on every request is its own defect',
@@ -1027,22 +1073,22 @@ void main() {
         'the notice, though it rewrites nothing', () async {
       final h = _harness(
         (_) async => _json(200, _userDataBody),
-        sticky: '1vpn.co',
+        sticky: 'second.test',
       );
 
       await _get(h.transport);
 
       expect(
         h.adapter.hosts,
-        <String>['1vpn.co'],
+        <String>['second.test'],
         reason:
             'context: the remembered backup answered on the first try, so '
             'the primary was never dialled and nothing was written',
       );
-      expect(await h.memory.read(), '1vpn.co');
+      expect(await h.memory.read(), 'second.test');
       expect(
         h.transport.backupDomainInUse.value,
-        '1vpn.co',
+        'second.test',
         reason:
             'the notice is live request state, not an echo of the write — '
             'a user whose primary is blocked is told so on every launch, '
@@ -1058,14 +1104,14 @@ void main() {
       // refreshBackupDomainNotice() to seed it.
       final h = _harness(
         (_) async => _json(200, _userDataBody),
-        sticky: '1vpn.co',
+        sticky: 'second.test',
       );
 
       expect(h.transport.backupDomainInUse.value, isNull);
 
       await h.transport.refreshBackupDomainNotice();
 
-      expect(h.transport.backupDomainInUse.value, '1vpn.co');
+      expect(h.transport.backupDomainInUse.value, 'second.test');
       expect(
         h.adapter.requests,
         isEmpty,
@@ -1078,13 +1124,13 @@ void main() {
       // where no domain answered, the notice names none.
       var reachable = true;
       final h = _harness(
-        (options) async => reachable && options.uri.host == '1vpn.co'
+        (options) async => reachable && options.uri.host == 'second.test'
             ? _json(200, _userDataBody)
             : _json(503, <String, dynamic>{}),
       );
 
       await _get(h.transport);
-      expect(h.transport.backupDomainInUse.value, '1vpn.co');
+      expect(h.transport.backupDomainInUse.value, 'second.test');
 
       reachable = false;
       final result = await _get(h.transport);
@@ -1093,7 +1139,7 @@ void main() {
       expect(h.transport.backupDomainInUse.value, isNull);
       // The record survives: the walk proves nothing about which domain
       // is blocked when every one of them failed.
-      expect(await h.memory.read(), '1vpn.co');
+      expect(await h.memory.read(), 'second.test');
     });
   });
 
@@ -1110,10 +1156,10 @@ void main() {
       // cannot load. The link follows the sticky domain.
       final h = _harness(
         (_) async => _json(200, _userDataBody),
-        sticky: 'cloudlogcdn.com',
+        sticky: 'fourth.test',
       );
 
-      expect(await h.transport.activeBaseUrl(), 'https://cloudlogcdn.com');
+      expect(await h.transport.activeBaseUrl(), 'https://fourth.test');
     });
   });
 
@@ -1122,7 +1168,7 @@ void main() {
   // failed write keeps the answer that already arrived.
   group('a memory that cannot be reached', () {
     test('a failed read walks from the primary and still answers', () async {
-      final memory = _BrokenMemory(failsRead: true, domain: 'cloudlogcdn.com');
+      final memory = _BrokenMemory(failsRead: true, domain: 'fourth.test');
       final h = _harness(
         (_) async => _json(200, _userDataBody),
         memory: memory,
@@ -1149,7 +1195,7 @@ void main() {
       expect(memory.writes, 1, reason: 'the write was attempted');
       // The notice is live request state, so it stands whether or not the
       // record was persisted.
-      expect(h.transport.backupDomainInUse.value, '1vpn.co');
+      expect(h.transport.backupDomainInUse.value, 'second.test');
     });
 
     test('activeBaseUrl falls back to the primary', () async {
@@ -1157,7 +1203,7 @@ void main() {
       // link the user is about to open.
       final h = _harness(
         (_) async => _json(200, _userDataBody),
-        memory: _BrokenMemory(failsRead: true, domain: 'cloudlogcdn.com'),
+        memory: _BrokenMemory(failsRead: true, domain: 'fourth.test'),
       );
 
       expect(await h.transport.activeBaseUrl(), 'https://1vpn.org');
@@ -1166,7 +1212,7 @@ void main() {
     test('refreshBackupDomainNotice raises no notice and no error', () async {
       final h = _harness(
         (_) async => _json(200, _userDataBody),
-        memory: _BrokenMemory(failsRead: true, domain: '1vpn.co'),
+        memory: _BrokenMemory(failsRead: true, domain: 'second.test'),
       );
 
       await h.transport.refreshBackupDomainNotice();
@@ -1186,8 +1232,8 @@ void main() {
       );
 
       await _get(h.transport);
-      expect(await h.memory.read(), '1vpn.co');
-      expect(h.transport.backupDomainInUse.value, '1vpn.co');
+      expect(await h.memory.read(), 'second.test');
+      expect(h.transport.backupDomainInUse.value, 'second.test');
 
       await h.transport.forgetDomain();
 
@@ -1209,7 +1255,7 @@ void main() {
     test('a failed memory clear still clears the stamp', () async {
       final stamp = OneVpnEphemeralReachabilityStamp(_probeClock);
       final transport = OneVpnApiTransport(
-        memory: _BrokenMemory(failsClear: true, domain: '1vpn.co'),
+        memory: _BrokenMemory(failsClear: true, domain: 'second.test'),
         reachabilityStamp: stamp,
         dio: Dio()
           ..httpClientAdapter = _FakeAdapter((_) async => _html(500, '')),
@@ -1221,7 +1267,7 @@ void main() {
     });
 
     test('a failed stamp clear still forgets the domain', () async {
-      final memory = OneVpnEphemeralDomainMemory('1vpn.co');
+      final memory = OneVpnEphemeralDomainMemory('second.test');
       final transport = OneVpnApiTransport(
         memory: memory,
         reachabilityStamp: _UnclearableStamp(_probeClock),
@@ -1229,7 +1275,7 @@ void main() {
           ..httpClientAdapter = _FakeAdapter((_) async => _html(500, '')),
       );
       await transport.refreshBackupDomainNotice();
-      expect(transport.backupDomainInUse.value, '1vpn.co');
+      expect(transport.backupDomainInUse.value, 'second.test');
 
       await transport.forgetDomain();
 
@@ -1250,7 +1296,7 @@ void main() {
 
       await _get(h.transport);
 
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
     });
   });
 
@@ -1281,11 +1327,11 @@ void main() {
 
       final answered = await h.transport.probeReachability();
 
-      expect(answered, '1vpn.co');
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
-      expect(await h.memory.read(), '1vpn.co');
-      expect(h.transport.backupDomainInUse.value, '1vpn.co');
-      expect(await h.transport.activeBaseUrl(), 'https://1vpn.co');
+      expect(answered, 'second.test');
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
+      expect(await h.memory.read(), 'second.test');
+      expect(h.transport.backupDomainInUse.value, 'second.test');
+      expect(await h.transport.activeBaseUrl(), 'https://second.test');
       expect(await h.transport.lastReachabilityAt(), _probeClock);
     });
 
@@ -1303,10 +1349,10 @@ void main() {
         'remembered backup', () async {
       final h = _harness(
         (_) async => ResponseBody.fromString('1', 200),
-        sticky: 'onevpn.com',
+        sticky: 'third.test',
       );
       await h.transport.refreshBackupDomainNotice();
-      expect(h.transport.backupDomainInUse.value, 'onevpn.com');
+      expect(h.transport.backupDomainInUse.value, 'third.test');
 
       expect(await h.transport.probeReachability(), '1vpn.org');
       expect(h.adapter.hosts, <String>['1vpn.org']);
@@ -1324,19 +1370,19 @@ void main() {
                 reason: 'refused',
               )
             : _json(200, _userDataBody),
-        sticky: 'onevpn.com',
+        sticky: 'third.test',
       );
 
       await _get(h.transport);
-      expect(h.adapter.hosts, <String>['onevpn.com']);
+      expect(h.adapter.hosts, <String>['third.test']);
 
       h.adapter.requests.clear();
-      expect(await h.transport.probeReachability(), '1vpn.co');
-      expect(h.adapter.hosts, <String>['1vpn.org', '1vpn.co']);
+      expect(await h.transport.probeReachability(), 'second.test');
+      expect(h.adapter.hosts, <String>['1vpn.org', 'second.test']);
 
       h.adapter.requests.clear();
       await _get(h.transport);
-      expect(h.adapter.hosts, <String>['1vpn.co']);
+      expect(h.adapter.hosts, <String>['second.test']);
     });
 
     test('writes nothing when no domain answers', () async {

@@ -182,10 +182,6 @@ void main() {
           // The tunnel's network monitor requests the network the core
           // dials on, the best one with internet access that is not a VPN.
           'android.permission.CHANGE_NETWORK_STATE',
-          // Android 16 gates LAN traffic behind this permission. The
-          // setup flow requests it. Without the grant, local-network
-          // bypass routing breaks on targetSdk 37 and later.
-          'android.permission.ACCESS_LOCAL_NETWORK',
           // The connected notification needs it on API 33 and later. The
           // connect shell asks for it once, at the first connect tap.
           'android.permission.POST_NOTIFICATIONS',
@@ -194,6 +190,19 @@ void main() {
           'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
         }),
       );
+    });
+
+    // The tunnel leaves the private ranges and multicast out of its routes.
+    // Local traffic never reaches the app, so the app needs no local-network
+    // permission. The pin is source-level. The APK audit catches a
+    // dependency-merged entry.
+    test('requests no local-network permission', () {
+      expect(
+        _requestedPermissions(manifest),
+        isNot(contains('android.permission.ACCESS_LOCAL_NETWORK')),
+      );
+      // The name appears nowhere in the manifest.
+      expect(manifest, isNot(contains('ACCESS_LOCAL_NETWORK')));
     });
 
     // flutter_local_notifications merges VIBRATE. At this minSdk, the

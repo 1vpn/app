@@ -770,6 +770,14 @@ class OneVpnLocalizationsAm extends OneVpnLocalizations {
       'iad': 'ዋሽንግተን ዲሲ',
       'bos': 'ቦስተን',
       'edi': 'ኤድንበራ',
+      'gyd': 'ባኩ',
+      'tas': 'ታሽኬንት',
+      'tll': 'ታሊን',
+      'bru': 'ብራሰልስ',
+      'ath': 'አቴንስ',
+      'sof': 'ሶፊያ',
+      'vie': 'ቪየና',
+      'jhb': 'ጆሆር ባህሩ',
       'other': '$name',
     });
     return '$_temp0';

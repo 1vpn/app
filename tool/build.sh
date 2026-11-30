@@ -48,13 +48,15 @@
 #
 # Build-time configuration comes from env/local.json when that file exists: the
 # store SDK key, the connection credentials, the free node IP literals, the
-# AdMob app and interstitial ids, and the fake-purchase toggle. The file is gitignored and absent in CI, so a CI build
+# failover domains, the AdMob app and interstitial ids, and the fake-purchase
+# toggle. The file is gitignored and absent in CI, so a CI build
 # reads the empty-string fallbacks. Only the app builds take the file. The test
 # run never does. The names are the ONEVPN_* defines the app reads.
 #
 # `--aab` never reads env/local.json. It takes ONEVPN_RC_SDK_KEY, ONEVPN_UUID,
-# ONEVPN_PBK, ONEVPN_SID, ONEVPN_FREE_NODE_IPS, ONEVPN_ADMOB_APP_ID_ANDROID and
-# ONEVPN_ADMOB_INTERSTITIAL_ANDROID from the environment and sets
+# ONEVPN_PBK, ONEVPN_SID, ONEVPN_FREE_NODE_IPS, ONEVPN_FAILOVER_DOMAINS,
+# ONEVPN_ADMOB_APP_ID_ANDROID and ONEVPN_ADMOB_INTERSTITIAL_ANDROID from the
+# environment and sets
 # ONEVPN_FAKE_PURCHASES to false. It refuses an empty store key and a test
 # store key. It refuses an empty value for any other of those names. It
 # refuses an AdMob id with Google's sample publisher id, and an app id or
@@ -154,10 +156,16 @@ if [ "$MODE" = "--aab" ]; then
     echo "refusing the signed build: android/keystore/keystore.properties is missing" >&2
     exit 4
   fi
+  # The failover list tolerates spaces, tabs and line breaks around the value
+  # and around each entry, as the app's parse does. The release define file
+  # holds the list without them.
+  ONEVPN_FAILOVER_DOMAINS="$(printf '%s' "${ONEVPN_FAILOVER_DOMAINS:-}" \
+    | tr '\t\r\n' '   ' | sed -E 's/^ +//; s/ +$//; s/ *, */,/g')"
   # An empty connection value ships a free tier that cannot connect. An empty
-  # or sample AdMob id ships Google's test ads. `--apk` and `--ios` keep both
+  # failover list ships an app that never reaches the account API. An empty
+  # or sample AdMob id ships Google's test ads. `--apk` and `--ios` keep these
   # fallbacks.
-  for name in ONEVPN_UUID ONEVPN_PBK ONEVPN_SID ONEVPN_FREE_NODE_IPS \
+  for name in ONEVPN_UUID ONEVPN_PBK ONEVPN_SID ONEVPN_FREE_NODE_IPS ONEVPN_FAILOVER_DOMAINS \
       ONEVPN_ADMOB_APP_ID_ANDROID ONEVPN_ADMOB_INTERSTITIAL_ANDROID; do
     if [ -z "${!name:-}" ]; then
       echo "refusing the release build: $name is empty" >&2
@@ -184,7 +192,7 @@ fi
 write_release_defines() {
   printf '{"ONEVPN_FAKE_PURCHASES":false'
   for name in ONEVPN_RC_SDK_KEY ONEVPN_UUID ONEVPN_PBK ONEVPN_SID ONEVPN_FREE_NODE_IPS \
-      ONEVPN_ADMOB_APP_ID_ANDROID ONEVPN_ADMOB_INTERSTITIAL_ANDROID; do
+      ONEVPN_FAILOVER_DOMAINS ONEVPN_ADMOB_APP_ID_ANDROID ONEVPN_ADMOB_INTERSTITIAL_ANDROID; do
     case "${!name:-}" in
       *[[:cntrl:]]* | *'"'* | *'\'*) echo "refusing the release build: $name holds a quote, a backslash or a control character" >&2; exit 4 ;;
     esac
@@ -345,6 +353,14 @@ require_geodata() {
 if [ "$MODE" = "--apk" ] || [ "$MODE" = "--ios" ] || [ "$MODE" = "--aab" ]; then
   step "verify free node IP literals"
   dart --suppress-analytics run tool/check_free_node_ips.dart "$DEFINE_FILE"
+fi
+
+# Every app build fails on a failover list the app's parse rejects. The
+# release build also fails on an empty list. The guard reads the define file
+# alone and prints counts and entry positions only.
+if [ "$MODE" = "--apk" ] || [ "$MODE" = "--ios" ] || [ "$MODE" = "--aab" ]; then
+  step "verify failover domains"
+  dart --suppress-analytics run tool/check_failover_domains.dart "$DEFINE_FILE" "$MODE"
 fi
 
 if [ "$MODE" = "--apk" ]; then

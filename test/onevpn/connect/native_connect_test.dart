@@ -50,6 +50,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../support/failover_domains.dart';
 import '../support/reload_fakes.dart';
 
 const _account = '1vpn·acct·ams';
@@ -59,6 +60,8 @@ const _free = '1vpn·free·ams';
 final _rows = [_row(1, _account), _row(2, _account), _row(3, _free)];
 
 void main() {
+  useTestFailoverDomains();
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('the pick', () {
@@ -805,14 +808,14 @@ void main() {
       SharedPreferencesAsyncPlatform.instance =
           InMemorySharedPreferencesAsync.empty();
       addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
-      await const OneVpnPrefsDomainMemory().write('1vpn.co');
+      await const OneVpnPrefsDomainMemory().write('second.test');
 
       return _fake((h) async {
         final measure = await h.settle(
           h.connect.prepare(h.configuration, Completer<void>().future),
         );
         expect(OneVpnNativeConnect.isMeasure(measure), isTrue);
-        expect(h.built.single.probeUrl, 'https://1vpn.co/ping/');
+        expect(h.built.single.probeUrl, 'https://second.test/ping/');
       });
     });
 

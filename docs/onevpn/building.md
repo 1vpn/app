@@ -72,6 +72,13 @@ builds read it. The test run does not.
   catalogue is empty.
 - `ONEVPN_FREE_NODE_IPS` names an IP literal for each free location. A build that sets the
   three connection defines fails unless every free location has one.
+- `ONEVPN_FAILOVER_DOMAINS` names the domains the app reaches the service on. It is a list
+  of bare hostnames separated by commas, in priority order. The first is the primary.
+  Spaces and letter case around an entry do not matter. Empty, sign-in and every account
+  call report that the server could not be reached. No connection completes either, because
+  no probe answers. A list with an empty entry, a duplicate, a scheme,
+  a path, a port, a wildcard or an IP literal fails every app build. The release build
+  also refuses an empty list.
 - `ONEVPN_RC_SDK_KEY` is the store SDK key. Empty, the paywall shows placeholder pricing.
   A RevenueCat Test Store key, with the `test_` prefix, makes the store SDK simulate billing
   in a debug build. That build never opens a Play sheet. A debug build for a device test
@@ -101,7 +108,7 @@ mise exec -- tool/build.sh --apk --unpinned-core   # with an aar built from sour
 `tool/build.sh --aab` builds the release bundle at
 `build/app/outputs/bundle/release/app-release.aab`. It reads the version from
 `tool/release.env` and the defines from the environment, never `env/local.json`. It sets
-`ONEVPN_FAKE_PURCHASES` to `false` and refuses an empty or `test_` store key.
+`ONEVPN_FAKE_PURCHASES` to `false` and refuses an empty or `test_` store key and an empty failover list.
 
 The bundle is unsigned. `--aab --signed` signs it with your own upload key, named in
 `android/keystore/keystore.properties`. A release never signs with the debug key.

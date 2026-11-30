@@ -780,6 +780,14 @@ class OneVpnLocalizationsMy extends OneVpnLocalizations {
       'iad': 'ဝါရှင်တန်ဒီစီ',
       'bos': 'ဘော့စတွန်',
       'edi': 'အက်ဒင်ဘရာ',
+      'gyd': 'ဘာကူ',
+      'tas': 'တာရှ်ကဲန့်',
+      'tll': 'ထားလင်',
+      'bru': 'ဘရပ်ဆဲလ်',
+      'ath': 'အေသင်',
+      'sof': 'ဆိုဖီအာ',
+      'vie': 'ဗီယင်နာ',
+      'jhb': 'ဂျိုဟိုးဘာရူး',
       'other': '$name',
     });
     return '$_temp0';

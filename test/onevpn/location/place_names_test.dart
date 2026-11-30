@@ -15,6 +15,7 @@ import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_en.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_ja.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_ur.dart';
 import 'package:onexray/onevpn/location/place_names.dart';
+import 'package:onexray/onevpn/model/user_data.dart';
 
 /// The case codes of the `onevpnCityName` select in [path].
 List<String> _cityCases(String path) {
@@ -148,6 +149,100 @@ void main() {
       expect(_city(ar, zurich), 'زيورخ');
     });
 
+    test('a later city takes its name in three locales', () {
+      final vienna = _location(
+        code: 'vie',
+        city: 'Vienna',
+        country: 'Austria',
+        countryCode: 'at',
+      );
+      expect(_city(en, vienna), 'Vienna');
+      expect(_city(ja, vienna), 'ウィーン');
+      expect(_city(de, vienna), 'Wien');
+      expect(_city(ar, vienna), 'فيينا');
+    });
+
+    test('every served city and country has a name in every locale', () {
+      // City and country codes of served locations.
+      const served = {
+        'otp': 'ro', 'mxp': 'it', 'hkg': 'hk', 'dxb': 'ae', 'ala': 'kz', //
+        'hel': 'fi', 'ist': 'tr', 'lux': 'lu', 'gyd': 'az', 'tas': 'uz', //
+        'led': 'ru', 'tll': 'ee', 'bru': 'be', 'zrh': 'ch', 'ath': 'gr', //
+        'sof': 'bg', 'vie': 'at', 'nbo': 'ke', 'dub': 'ie', 'yul': 'ca', //
+        'tpe': 'tw', 'mnl': 'ph', 'jhb': 'my',
+      };
+      const miss = 'API name';
+      for (final locale in OneVpnLocalizations.supportedLocales) {
+        final l = lookupOneVpnLocalizations(locale);
+        for (final MapEntry(key: city, value: country) in served.entries) {
+          expect(
+            l.onevpnCityName(city, miss),
+            isNot(contains(miss)),
+            reason: '${l.localeName} $city',
+          );
+          expect(
+            OneVpnPlaceNames.country(l, countryCode: country, country: miss),
+            isNot(miss),
+            reason: '${l.localeName} $country',
+          );
+        }
+      }
+    });
+
+    test('a city code in any letter case reads the same name', () {
+      for (final l in [ja, de, ar]) {
+        for (final (lower, others) in [
+          ('vie', ['VIE', 'Vie']),
+          ('gyd', ['GYD', 'Gyd']),
+          ('yul', ['YUL', 'Yul']),
+        ]) {
+          final expected = OneVpnPlaceNames.city(
+            l,
+            displayCode: lower,
+            countryCode: 'zz',
+            city: 'API name',
+          );
+          expect(expected, isNot('API name'), reason: '${l.localeName} $lower');
+          for (final code in others) {
+            expect(
+              OneVpnPlaceNames.city(
+                l,
+                displayCode: code,
+                countryCode: 'zz',
+                city: 'API name',
+              ),
+              expected,
+              reason: '${l.localeName} $code',
+            );
+          }
+        }
+      }
+      // A served location as the API sends it, codes in upper case.
+      final vienna = OneVpnLocation.fromApi(
+        const OneVpnApiLocation(
+          city: 'Vienna',
+          cityCode: 'VIE',
+          country: 'Austria',
+          countryCode: 'AT',
+        ),
+        freeTier: false,
+      );
+      expect(_city(ja, vienna), 'ウィーン');
+      expect(_city(de, vienna), 'Wien');
+    });
+
+    test('an upper-case country code with no city code reads the country '
+        'name', () {
+      final hongKong = OneVpnLocation.fromApi(
+        const OneVpnApiLocation(country: 'Hong Kong', countryCode: 'HK'),
+        freeTier: false,
+      );
+      expect(hongKong.displayCode, 'HK');
+      expect(_city(de, hongKong), 'Hongkong');
+      expect(_city(ja, hongKong), ja.onevpnCountryRegionName('HK'));
+      expect(_city(ja, hongKong), isNot('Hong Kong'));
+    });
+
     test('an unseeded city falls back to the API name', () {
       final unseen = _location(
         code: 'xyz',
@@ -210,9 +305,9 @@ void main() {
 
     test('every locale carries the same city cases as the template', () {
       final template = _cityCases('lib/onevpn/l10n/onevpn_en.arb');
-      // 32 v2 cities and 35 new cities.
-      expect(template, hasLength(67));
-      expect(template.toSet(), hasLength(67));
+      // 32 v2 cities and 43 later cities.
+      expect(template, hasLength(75));
+      expect(template.toSet(), hasLength(75));
       final files = Directory('lib/onevpn/l10n')
           .listSync()
           .whereType<File>()

@@ -763,6 +763,14 @@ class OneVpnLocalizationsJa extends OneVpnLocalizations {
       'iad': 'ワシントンD.C.',
       'bos': 'ボストン',
       'edi': 'エディンバラ',
+      'gyd': 'バクー',
+      'tas': 'タシケント',
+      'tll': 'タリン',
+      'bru': 'ブリュッセル',
+      'ath': 'アテネ',
+      'sof': 'ソフィア',
+      'vie': 'ウィーン',
+      'jhb': 'ジョホールバル',
       'other': '$name',
     });
     return '$_temp0';

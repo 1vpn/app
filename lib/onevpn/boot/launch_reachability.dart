@@ -5,9 +5,10 @@ import 'package:onexray/onevpn/net/api_transport.dart';
 
 /// The bound on the launch probe as a boot step.
 ///
-/// It covers the slowest walk over four domains: a 10 s connect and a 10 s
-/// receive on each. The probe still finishes after the bound, and its
-/// result still counts.
+/// The bound is 90 s. Each dead domain costs the walk up to 20 s: a 10 s
+/// connect and a 10 s receive. The bound therefore covers four dead domains.
+/// The boot step stops waiting for a walk over more dead domains than that.
+/// The probe still finishes after the bound, and its result still counts.
 const Duration kOneVpnLaunchReachabilityBound = Duration(seconds: 90);
 
 /// Probes the API domains once at launch for a signed-out account.

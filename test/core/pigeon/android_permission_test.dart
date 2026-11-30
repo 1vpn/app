@@ -27,24 +27,18 @@ void main() {
     state: PlatformPermissionState.granted,
   );
 
-  test('Android startup queries include the API 37 local network grant', () {
+  // The native query answers every start, status read and stop. It checks
+  // the VPN grant only, and the manifest requests no local network grant.
+  test('Android permission queries never report the local network kind', () {
     final native = File(
       'android/app/src/main/kotlin/net/yuandev/onexray/pigeon/HostApi.kt',
     ).readAsStringSync();
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
-    expect(manifest, contains('android.permission.ACCESS_LOCAL_NETWORK'));
-    expect(
-      native,
-      contains('Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN'),
-    );
-    expect(
-      native,
-      contains(
-        'context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)',
-      ),
-    );
-    expect(native, contains('PlatformPermissionKind.ANDROID_LOCAL_NETWORK'));
+    expect(manifest, isNot(contains('ACCESS_LOCAL_NETWORK')));
+    expect(native, isNot(contains('ACCESS_LOCAL_NETWORK')));
+    expect(native, isNot(contains('CINNAMON_BUN')));
+    expect(native, isNot(contains('ANDROID_LOCAL_NETWORK')));
     expect(native, contains('callback?.invoke(queryPermissionNow())'));
   });
 

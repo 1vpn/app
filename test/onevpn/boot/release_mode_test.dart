@@ -25,6 +25,7 @@ const _required = <String, String>{
   'ONEVPN_PBK': 'test-pbk',
   'ONEVPN_SID': 'test-sid',
   'ONEVPN_FREE_NODE_IPS': 'test-ips',
+  'ONEVPN_FAILOVER_DOMAINS': 'example.com,example.net',
   'ONEVPN_ADMOB_APP_ID_ANDROID': 'test-app-id',
   'ONEVPN_ADMOB_INTERSTITIAL_ANDROID': 'test-unit',
 };
@@ -212,11 +213,56 @@ void main() {
         'ONEVPN_PBK',
         'ONEVPN_SID',
         'ONEVPN_FREE_NODE_IPS',
+        'ONEVPN_FAILOVER_DOMAINS',
         'ONEVPN_ADMOB_APP_ID_ANDROID',
         'ONEVPN_ADMOB_INTERSTITIAL_ANDROID',
       ]) {
         expect(build, contains(name));
       }
+    });
+
+    test('the failover list sheds whitespace before the checks', () {
+      // The statement runs alone in bash with the value in its environment.
+      final build = File('tool/build.sh').readAsStringSync();
+      const open = '  ONEVPN_FAILOVER_DOMAINS="\$(printf';
+      final start = build.indexOf(open);
+      expect(start, isNonNegative, reason: 'the start of the statement');
+      final end = build.indexOf(')"\n', start) + 3;
+      expect(
+        start,
+        lessThan(build.indexOf('for name in ONEVPN_UUID ONEVPN_PBK')),
+        reason: 'the trim runs before the empty refusal',
+      );
+      for (final (value, trimmed) in const [
+        (' a.example.com , b.example.net\n', 'a.example.com,b.example.net'),
+        (
+          '\ta.example.com,\r\nb.example.net\n\n',
+          'a.example.com,b.example.net',
+        ),
+        ('A.example.com,b.example.net', 'A.example.com,b.example.net'),
+        ('a.exam ple.test', 'a.exam ple.test'),
+        (' \n\t', ''),
+      ]) {
+        final result = Process.runSync(
+          'bash',
+          [
+            '-c',
+            'set -euo pipefail\n${build.substring(start, end)}'
+                r'printf "[%s]" "$ONEVPN_FAILOVER_DOMAINS"',
+          ],
+          environment: {'ONEVPN_FAILOVER_DOMAINS': value},
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(result.stdout, '[$trimmed]', reason: value);
+      }
+      // A value of whitespace alone is refused as empty.
+      final refused = _build(
+        ['--aab'],
+        key: 'goog_placeholder',
+        env: {..._required, 'ONEVPN_FAILOVER_DOMAINS': ' \n\t'},
+      );
+      expect(refused.exitCode, 4);
+      expect(refused.stderr, contains('ONEVPN_FAILOVER_DOMAINS is empty'));
     });
   });
 

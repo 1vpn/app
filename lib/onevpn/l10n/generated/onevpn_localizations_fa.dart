@@ -779,6 +779,14 @@ class OneVpnLocalizationsFa extends OneVpnLocalizations {
       'iad': 'واشینگتن دی.سی.',
       'bos': 'بوستون',
       'edi': 'ادینبرو',
+      'gyd': 'باکو',
+      'tas': 'تاشکند',
+      'tll': 'تالین',
+      'bru': 'بروکسل',
+      'ath': 'آتن',
+      'sof': 'صوفیه',
+      'vie': 'وین',
+      'jhb': 'جوهور بارو',
       'other': '⁦$name‎⁩',
     });
     return '$_temp0';

@@ -13,6 +13,7 @@ import 'package:onexray/onevpn/net/probe_endpoints.dart';
 import 'package:onexray/service/shared/ping/batch.dart';
 import 'package:onexray/service/shared/ping/state.dart';
 
+import 'support/failover_domains.dart';
 import 'support/lib_closure.dart';
 
 /// Source strings only the removed geolocation surfaces contain. `geoIPUrl`
@@ -24,6 +25,8 @@ const _banned = [
 ];
 
 void main() {
+  useTestFailoverDomains();
+
   TestWidgetsFlutterBinding.ensureInitialized();
   final sources = libClosureSources();
 

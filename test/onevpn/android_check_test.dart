@@ -552,7 +552,7 @@ void main() {
       if (workflows.containsKey('.github/workflows/release.yml')) {
         expect(
           workflows['.github/workflows/release.yml'],
-          contains('run: tool/build.sh --aab\n'),
+          contains('tool/build.sh --aab || status=\$?\n'),
         );
       }
       for (final MapEntry(key: path, value: text) in workflows.entries) {

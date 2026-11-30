@@ -1,7 +1,7 @@
 // Transport for the 1vpn account API: backup-domain failover, made
 // sticky.
 //
-// Some networks block the account API, so four domains serve it.
+// Some networks block the account API, so several domains serve it.
 //
 // [OneVpnDomainMemory] makes the winning domain sticky and persistent. A
 // blocked primary then costs its full timeout once per outage, not once
@@ -65,7 +65,7 @@ const int kOneVpnTwoFactorRequiredCode = 1001;
 /// Django REST Framework default. The account API's TokenAuthentication
 /// rejects with `{"detail": "Invalid token."}`, which carries neither of
 /// the other two keys. `detail` makes that 401 an answer, so the walk
-/// stops. It never re-sends the stale token to all four domains or reports
+/// stops. It never re-sends the stale token to every domain or reports
 /// an ended session as censorship.
 ///
 /// The deployed server's 401 body is unconfirmed, so all three shapes
@@ -85,10 +85,10 @@ const List<String> kOneVpnApiRejectionKeys = <String>[
 /// that no server answered. The 10 s value also matches the command
 /// channel's bound on its non-lifecycle calls.
 ///
-/// A walk over dead domains costs:
-///  * about 0 s when they refuse,
-///  * 40 s or more when they time out on connect,
-///  * at most about 120 s when every phase of every domain stalls.
+/// Each dead domain in a walk costs:
+///  * about 0 s when it refuses,
+///  * 10 s or more when it times out on connect,
+///  * at most about 30 s when every phase stalls.
 ///
 /// The sticky winning domain limits that cost to once per outage.
 const Duration kOneVpnApiTimeout = Duration(seconds: 10);
@@ -106,9 +106,9 @@ class OneVpnApiEnvironment {
   final List<String> domains;
   final String basePath;
 
-  static const production = OneVpnApiEnvironment(
-    domains: OneVpnFailoverDomains.all,
-  );
+  /// The build's failover domains, read from [OneVpnFailoverDomains.all].
+  static OneVpnApiEnvironment get production =>
+      OneVpnApiEnvironment(domains: OneVpnFailoverDomains.all);
 }
 
 // ───────────────────────────── results ─────────────────────────────
@@ -378,19 +378,22 @@ class OneVpnEphemeralReachabilityStamp implements OneVpnReachabilityStamp {
 /// [backupDomainInUse] notifiers. A second instance would drive the banner
 /// from a transport nobody uses.
 class OneVpnApiTransport {
+  /// [environment] defaults to [OneVpnApiEnvironment.production].
+  ///
   /// [timeout] applies to an injected [dio] as well as to the one built
   /// here.
   ///
   /// It fills only an unset timeout (`??=`). A caller that configured its
   /// own timeout keeps it.
   OneVpnApiTransport({
-    this.environment = OneVpnApiEnvironment.production,
+    OneVpnApiEnvironment? environment,
     OneVpnDomainMemory? memory,
     OneVpnReachabilityStamp? reachabilityStamp,
     DateTime Function()? now,
     Dio? dio,
     Duration timeout = kOneVpnApiTimeout,
-  }) : _memory = memory ?? const OneVpnPrefsDomainMemory(),
+  }) : environment = environment ?? OneVpnApiEnvironment.production,
+       _memory = memory ?? const OneVpnPrefsDomainMemory(),
        _reachabilityStamp =
            reachabilityStamp ?? const OneVpnPrefsReachabilityStamp(),
        _now = now ?? DateTime.now,
@@ -468,7 +471,8 @@ class OneVpnApiTransport {
   /// Returns the sticky domain when there is one, so the browser opens a
   /// domain known to answer. A link to a blocked primary would not load.
   ///
-  /// It reads the remembered choice and makes no network call.
+  /// It reads the remembered choice and makes no network call. With no
+  /// failover domain it throws a [StateError].
   Future<String> activeBaseUrl() async {
     final order = await _domainOrder();
     return 'https://${order.first}';
@@ -497,10 +501,10 @@ class OneVpnApiTransport {
   /// Seeds [backupDomainInUse] from the remembered choice before any call
   /// in this process. This covers a cold start into a network where the
   /// primary was blocked last time. It reads the preference and nothing
-  /// more.
+  /// more. With no failover domain the notice stays clear.
   Future<void> refreshBackupDomainNotice() async {
     final order = await _domainOrder();
-    _backupDomainInUse.value = _asBackup(order.first);
+    _backupDomainInUse.value = order.isEmpty ? null : _asBackup(order.first);
   }
 
   /// Forgets the persisted domain choice, clears the live notice, and

@@ -20,6 +20,18 @@ void main() {
     expect(assets, OneVpnFlag.codes);
   });
 
+  test('every country of a served location draws its own flag', () {
+    // Country codes of served locations. None takes an alias.
+    const served = [
+      'ae', 'at', 'az', 'be', 'bg', 'ca', 'ch', 'ee', 'fi', 'gr', 'hk', //
+      'ie', 'it', 'ke', 'kz', 'lu', 'my', 'ph', 'ro', 'ru', 'tr', 'tw', //
+      'uz',
+    ];
+    for (final code in served) {
+      expect(OneVpnFlag.assetCode(code), code, reason: code);
+    }
+  });
+
   test('a code with no asset has no flag', () {
     expect(OneVpnFlag.has('zz'), isFalse);
     expect(OneVpnFlag.has(null), isFalse);
