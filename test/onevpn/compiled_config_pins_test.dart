@@ -43,7 +43,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/ffi/windows/mode.dart';
 import 'package:onexray/onevpn/catalogue/free_floor.dart';
-import 'package:onexray/onevpn/catalogue/free_node_ips.dart';
 import 'package:onexray/onevpn/catalogue/location.dart';
 import 'package:onexray/onevpn/connect/native_auto_contracts.dart';
 import 'package:onexray/onevpn/model/user_data.dart';
@@ -977,23 +976,17 @@ void main() {
     }
   });
 
-  test('a free node dials its literal and its hostname never compiles', () {
-    // A complete define: a TEST-NET literal for every free host.
-    final hosts = <String>[
-      for (final location in kOneVpnFreeCatalogue)
-        for (final server in location.servers ?? const <OneVpnApiServer>[])
-          server.host,
-    ];
-    final ips = OneVpnFreeNodeIps.parse(
-      [for (final (i, host) in hosts.indexed) '$host=192.0.2.${i + 1}']
-          .join(','),
-      hosts: kOneVpnFreeHosts,
-    );
+  test('a free node dials its literal', () {
+    // The free catalogue's servers: the fixture's, each with an empty host.
     final servers = <OneVpnServer>[
-      for (final location in ips.applyTo(kOneVpnFreeCatalogue))
+      for (final location in kOneVpnFreeCatalogue)
         ...OneVpnLocation.fromApi(location, freeTier: true).servers,
     ];
-    expect(servers, hasLength(10));
+    expect(servers, hasLength(6));
+    for (final server in servers) {
+      expect(server.host, isEmpty);
+      expect(server.ip, isNotNull);
+    }
 
     for (final server in servers) {
       for (final platform in [
@@ -1025,13 +1018,12 @@ void main() {
               .cast<Map>()
               .singleWhere((outbound) => outbound['tag'] == 'app-entry-0');
           expect(entry['protocol'], 'vless');
-          expect(entry['settings']['address'], server.ip, reason: server.host);
+          expect(entry['settings']['address'], server.ip, reason: server.ip);
           // The REALITY server name stays the catalogue's camouflage SNI.
           expect(
             entry['streamSettings']['realitySettings']['serverName'],
             server.sni,
           );
-          expect(plan.xrayJson, isNot(contains(server.host)));
         }
       }
     }

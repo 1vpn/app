@@ -22,11 +22,12 @@ class OneVpnFlag extends StatelessWidget {
   /// The catalogue country codes that ship a flag asset.
   static const codes = {
     'ae', 'ar', 'at', 'au', 'az', 'be', 'bg', 'br', 'ca', 'ch', //
-    'cl', 'de', 'ee', 'es', 'fi', 'fr', 'ge', 'gr', 'hk', 'id', //
-    'ie', 'il', 'in', 'is', 'it', 'jp', 'ke', 'kr', 'kz', 'lu', //
-    'mx', 'my', 'ng', 'nl', 'nz', 'pa', 'ph', 'pl', 'pt', 'ro', //
-    'ru', 'se', 'sg', 'th', 'tr', 'tw', 'ua', 'uk', 'us', 'uz', //
-    'za',
+    'cl', 'co', 'cy', 'cz', 'de', 'dk', 'ee', 'es', 'fi', 'fr', //
+    'ge', 'gr', 'hk', 'hr', 'hu', 'id', 'ie', 'il', 'in', 'is', //
+    'it', 'jp', 'ke', 'kr', 'kz', 'lt', 'lu', 'lv', 'md', 'mk', //
+    'mx', 'my', 'ng', 'nl', 'no', 'nz', 'pa', 'pe', 'ph', 'pl', //
+    'pt', 'ro', 'rs', 'ru', 'se', 'sg', 'si', 'sk', 'th', 'tr', //
+    'tw', 'tz', 'ua', 'uk', 'us', 'uz', 'za',
   };
 
   /// Regional catalogue codes and the country code whose flag each draws.

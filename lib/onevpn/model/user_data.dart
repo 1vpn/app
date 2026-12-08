@@ -39,6 +39,8 @@ class OneVpnApiServer {
     this.ip6,
   });
 
+  /// The node's host name. The parse requires a non-empty one. A free node
+  /// from the build carries an empty host and is known by its literal alone.
   final String host;
 
   /// The REALITY SNI. Null means "use the default", not "no SNI". The code

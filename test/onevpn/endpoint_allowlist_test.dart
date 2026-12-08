@@ -43,32 +43,6 @@ const _allowedHosts = {'1vpn.org', 'localhost'};
 /// keep their per-file allowances below.
 const _allowedResolverUrls = {'https://dns.google/dns-query'};
 
-/// The node hosts of the embedded free floor: 1vpn production node domains.
-/// A free node dials its build-time IP literal, never its hostname. The
-/// `ONEVPN_FREE_NODE_IPS` define names each node by this hostname. This
-/// node-domain allowance is separate from the failover domains in
-/// [_allowedHosts] and from the DoH resolver. It applies only inside the floor
-/// file below.
-const _floorNodeHosts = {
-  'free-amsterdam-node-1.cloudwidecdn.com',
-  'free-amsterdam-node-2.cloudwidecdn.com',
-  'free-amsterdam-node-3.cloudwidecdn.com',
-  'free-amsterdam-node-4.cloudwidecdn.com',
-  'free-singapore-node-1.cloudwidecdn.com',
-  'free-singapore-node-2.cloudwidecdn.com',
-  'free-los-angeles-node-1.cloudwidecdn.com',
-  'free-los-angeles-node-2.cloudwidecdn.com',
-  'free-los-angeles-node-3.cloudwidecdn.com',
-  'free-los-angeles-node-4.cloudwidecdn.com',
-};
-
-/// The REALITY camouflage SNI names the floor presents to its own nodes.
-/// These names are never dialed. The app dials a free node's IP literal and
-/// sends one of these names as the TLS SNI. They are allowed as source literals
-/// only in the floor and the default-SNI constant. They are absent from
-/// [_allowedHosts].
-const _floorRealitySni = {'www.apple.com', 'www.cloudflare.com'};
-
 /// The geodata downloads, allowed only as these exact URLs. They are the only
 /// non-1vpn destinations the app dials. If the dependency moves, a 1vpn-hosted
 /// mirror replaces it.
@@ -277,12 +251,6 @@ const _fileAllowances = <String, Set<String>>{
     '8.8.8.8',
     '2001:4860:4860::8888',
     'dns.google',
-  },
-  // The embedded free floor: its ten node hosts and the two REALITY SNI
-  // names it presents to them. The SNI names are never dialed.
-  'lib/onevpn/catalogue/free_floor.dart': {
-    ..._floorNodeHosts,
-    ..._floorRealitySni,
   },
   // The default REALITY SNI for a server when the API sends none. It is a
   // camouflage name and is never dialed.
@@ -694,8 +662,6 @@ Set<String> _hostsIn(String content, {bool dart = true}) => {
 
 /// Every host name some list in this file admits, in any file.
 final Set<String> _knownHosts = {
-  ..._floorNodeHosts,
-  ..._floorRealitySni,
   ..._documentationHosts,
   for (final literal in {
     ..._allowedUrls,

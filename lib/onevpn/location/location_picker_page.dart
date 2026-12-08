@@ -358,21 +358,58 @@ class _OneVpnLocationPickerPageState extends State<OneVpnLocationPickerPage> {
       _pending != null &&
       jsonEncode(_pending!.toJson()) == jsonEncode(selection.toJson());
 
+  /// The key of the committed selection's row. Null when the selection is
+  /// neither Automatic nor a listed location.
+  GlobalKey? get _selectionKey => switch (_selection.kind) {
+    SelectionKind.automatic => _automaticKey,
+    SelectionKind.location => _locationKeys[_selection.location],
+    _ => null,
+  };
+
+  /// The committed selection's entry index over the entry count, from the
+  /// last list build. Null when no entry carries the selection.
+  double? _selectionFraction;
+
+  /// How many times a reveal jumps toward a row the list has not built.
+  static const _revealJumps = 3;
+
   /// Scrolls the committed selection's row to the middle of the list after
   /// this frame. A row already fully in view, or a selection that no row
   /// carries, scrolls nothing.
-  void _revealSelectionAfterFrame() {
+  ///
+  /// A row the list has not built yet has no context to reveal. The list
+  /// then jumps to the row's estimated offset, and the reveal runs again
+  /// after the next frame, up to [_revealJumps] times. A reveal whose jumps
+  /// do not build the row returns the list to the top.
+  void _revealSelectionAfterFrame([int jumps = 0]) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final key = switch (_selection.kind) {
-        SelectionKind.automatic => _automaticKey,
-        SelectionKind.location => _locationKeys[_selection.location],
-        _ => null,
-      };
-      final row = key?.currentContext;
-      final box = row?.findRenderObject();
-      final position = row == null ? null : Scrollable.maybeOf(row)?.position;
-      if (row == null || box == null || position == null) return;
+      final row = _selectionKey?.currentContext;
+      if (row == null) {
+        if (jumps < _revealJumps && _jumpTowardSelection()) {
+          _revealSelectionAfterFrame(jumps + 1);
+        } else if (jumps > 0) {
+          if (_listPosition case final position?) {
+            position.jumpTo(position.minScrollExtent);
+          }
+        }
+        return;
+      }
+      final box = row.findRenderObject();
+      final position = Scrollable.maybeOf(row)?.position;
+      if (box == null || position == null) return;
+      // A jump aims from an estimated extent and can pass the list's true
+      // end. Out of range, the list springs back over the next frames. The
+      // position moves into range before the row is tested.
+      if (jumps > 0 && position.outOfRange) {
+        position.jumpTo(
+          clampDouble(
+            position.pixels,
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+        );
+      }
       // The offsets that put the row at the viewport's top and bottom edges.
       // Any offset between them shows the whole row.
       final viewport = RenderAbstractViewport.of(box);
@@ -381,6 +418,34 @@ class _OneVpnLocationPickerPageState extends State<OneVpnLocationPickerPage> {
       if (position.pixels >= atBottom && position.pixels <= atTop) return;
       unawaited(Scrollable.ensureVisible(row, alignment: 0.5));
     });
+  }
+
+  /// Jumps the list to the committed selection's estimated offset, its
+  /// [_selectionFraction] of the list's extent. The list estimates its
+  /// extent from the rows it has built. Returns whether the list moved.
+  bool _jumpTowardSelection() {
+    final fraction = _selectionFraction;
+    final position = _listPosition;
+    if (fraction == null || position == null) return false;
+    final offset = clampDouble(
+      fraction * (position.maxScrollExtent + position.viewportDimension),
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (offset == position.pixels) return false;
+    position.jumpTo(offset);
+    return true;
+  }
+
+  /// The list's scroll position, read through any built keyed row. Null
+  /// when no keyed row is built.
+  ScrollPosition? get _listPosition {
+    for (final key in [_automaticKey, ..._locationKeys.values]) {
+      if (key.currentContext case final row?) {
+        return Scrollable.maybeOf(row)?.position;
+      }
+    }
+    return null;
   }
 
   static Future<void> _defaultOnRetry() =>
@@ -480,6 +545,11 @@ class _OneVpnLocationPickerPageState extends State<OneVpnLocationPickerPage> {
       for (final teaser in model.teasers)
         (child: _teaserRow(context, l, palette, teaser), span: false),
     ];
+    final selectionKey = _selectionKey;
+    final at = selectionKey == null
+        ? -1
+        : entries.indexWhere((entry) => entry.child.key == selectionKey);
+    _selectionFraction = at < 0 ? null : at / entries.length;
     const padding = EdgeInsets.symmetric(vertical: _sectionGap);
     if (OneVpnLayout.isSplit(context)) {
       return LayoutBuilder(
@@ -693,9 +763,11 @@ class _OneVpnLocationPickerPageState extends State<OneVpnLocationPickerPage> {
   /// How far past each viewport edge the list builds its rows. A row needs a
   /// built context to scroll into view.
   ///
-  /// A row is about 80dp tall. The 33-entry catalogue lays out 34 rows and two
-  /// headers, about 2900dp. At 360x800 the viewport is 744dp, so 4000dp builds
-  /// every row of a list up to about 4700dp, or 58 rows.
+  /// A row is about 80dp tall. At 360x800 the viewport is 744dp, so 4000dp
+  /// builds every row of a list up to about 4700dp, or 57 rows. A larger text
+  /// size makes the rows taller and lowers that count. The free catalogue
+  /// lays out 73 rows. Its selectable rows lead its teasers, so they always
+  /// build. A reveal jumps toward a selected row past that range first.
   static const _cacheExtent = ScrollCacheExtent.pixels(4000);
 
   /// The space over a section header, and at the top and bottom of the

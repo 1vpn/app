@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/onevpn/catalogue/free_floor.dart';
 import 'package:onexray/onevpn/catalogue/location.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_ar.dart';
@@ -14,6 +15,7 @@ import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_de.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_en.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_ja.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_ur.dart';
+import 'package:onexray/onevpn/location/flag.dart';
 import 'package:onexray/onevpn/location/place_names.dart';
 import 'package:onexray/onevpn/model/user_data.dart';
 
@@ -162,6 +164,19 @@ void main() {
       expect(_city(ar, vienna), 'فيينا');
     });
 
+    test('Copenhagen takes its name in four locales', () {
+      final copenhagen = _location(
+        code: 'cph',
+        city: 'Copenhagen',
+        country: 'Denmark',
+        countryCode: 'dk',
+      );
+      expect(_city(en, copenhagen), 'Copenhagen');
+      expect(_city(ja, copenhagen), 'コペンハーゲン');
+      expect(_city(de, copenhagen), 'Kopenhagen');
+      expect(_city(ar, copenhagen), 'كوبنهاغن');
+    });
+
     test('every served city and country has a name in every locale', () {
       // City and country codes of served locations.
       const served = {
@@ -169,7 +184,11 @@ void main() {
         'hel': 'fi', 'ist': 'tr', 'lux': 'lu', 'gyd': 'az', 'tas': 'uz', //
         'led': 'ru', 'tll': 'ee', 'bru': 'be', 'zrh': 'ch', 'ath': 'gr', //
         'sof': 'bg', 'vie': 'at', 'nbo': 'ke', 'dub': 'ie', 'yul': 'ca', //
-        'tpe': 'tw', 'mnl': 'ph', 'jhb': 'my',
+        'tpe': 'tw', 'mnl': 'ph', 'jhb': 'my', 'zag': 'hr', 'bog': 'co', //
+        'qli': 'cy', 'cph': 'dk', 'bud': 'hu', 'rek': 'is', 'rmo': 'md', //
+        'vno': 'lt', 'osl': 'no', 'mow': 'ru', 'beg': 'rs', 'rix': 'lv', //
+        'skp': 'mk', 'lju': 'si', 'bts': 'sk', 'prg': 'cz', 'lim': 'pe', //
+        'dar': 'tz',
       };
       const miss = 'API name';
       for (final locale in OneVpnLocalizations.supportedLocales) {
@@ -184,6 +203,91 @@ void main() {
             OneVpnPlaceNames.country(l, countryCode: country, country: miss),
             isNot(miss),
             reason: '${l.localeName} $country',
+          );
+        }
+      }
+    });
+
+    test('every incoming city code reads its name in every locale in any '
+        'letter case', () {
+      const codes = [
+        'zag', 'bog', 'qli', 'cph', 'bud', 'rek', 'rmo', 'vno', 'osl', //
+        'mow', 'beg', 'rix', 'skp', 'lju', 'bts', 'prg', 'lim', 'dar',
+      ];
+      const miss = 'API name';
+      for (final locale in OneVpnLocalizations.supportedLocales) {
+        final l = lookupOneVpnLocalizations(locale);
+        for (final lower in codes) {
+          final name = OneVpnPlaceNames.city(
+            l,
+            displayCode: lower,
+            countryCode: 'zz',
+            city: miss,
+          );
+          expect(name, isNot(contains(miss)), reason: '${l.localeName} $lower');
+          for (final code in [
+            lower.toUpperCase(),
+            lower[0].toUpperCase() + lower.substring(1),
+          ]) {
+            expect(
+              OneVpnPlaceNames.city(
+                l,
+                displayCode: code,
+                countryCode: 'zz',
+                city: miss,
+              ),
+              name,
+              reason: '${l.localeName} $code',
+            );
+          }
+        }
+      }
+    });
+
+    test('Moscow and Reykjavik read one name under the city code and the '
+        'airport code', () {
+      const miss = 'API name';
+      for (final locale in OneVpnLocalizations.supportedLocales) {
+        final l = lookupOneVpnLocalizations(locale);
+        for (final (cityCode, airportCode) in [
+          ('mow', 'svo'),
+          ('rek', 'kef'),
+        ]) {
+          final name = l.onevpnCityName(airportCode, miss);
+          expect(
+            name,
+            isNot(contains(miss)),
+            reason: '${l.localeName} $airportCode',
+          );
+          expect(
+            l.onevpnCityName(cityCode, miss),
+            name,
+            reason: '${l.localeName} $cityCode',
+          );
+        }
+      }
+    });
+
+    test('Buenos Aires, Jakarta and Kyiv read one name under the city code '
+        'and the airport code', () {
+      const miss = 'API name';
+      for (final locale in OneVpnLocalizations.supportedLocales) {
+        final l = lookupOneVpnLocalizations(locale);
+        for (final (cityCode, airportCode) in [
+          ('bue', 'eze'),
+          ('jkt', 'cgk'),
+          ('iev', 'kbp'),
+        ]) {
+          final name = l.onevpnCityName(airportCode, miss);
+          expect(
+            name,
+            isNot(contains(miss)),
+            reason: '${l.localeName} $airportCode',
+          );
+          expect(
+            l.onevpnCityName(cityCode, miss),
+            name,
+            reason: '${l.localeName} $cityCode',
           );
         }
       }
@@ -303,11 +407,55 @@ void main() {
       expect(_city(ja, second), 'Sapporo');
     });
 
+    test('every compiled free entry draws a flag and reads its city and '
+        'country in every locale', () {
+      const miss = 'API name';
+      expect(kOneVpnFreeCatalogue, isNotEmpty);
+      for (final api in kOneVpnFreeCatalogue) {
+        final location = OneVpnLocation.fromApi(api, freeTier: true);
+        expect(OneVpnFlag.has(api.countryCode), isTrue, reason: api.city);
+        // The English tables read the entry's own names, so a wrong code
+        // fails here.
+        expect(_city(en, location), api.city, reason: api.cityCode);
+        expect(
+          OneVpnPlaceNames.country(
+            en,
+            countryCode: api.countryCode,
+            country: miss,
+          ),
+          api.country,
+          reason: api.countryCode,
+        );
+        for (final locale in OneVpnLocalizations.supportedLocales) {
+          final l = lookupOneVpnLocalizations(locale);
+          expect(
+            OneVpnPlaceNames.city(
+              l,
+              displayCode: location.displayCode,
+              countryCode: api.countryCode,
+              city: miss,
+            ),
+            isNot(contains(miss)),
+            reason: '${l.localeName} ${api.cityCode}',
+          );
+          expect(
+            OneVpnPlaceNames.country(
+              l,
+              countryCode: api.countryCode,
+              country: miss,
+            ),
+            isNot(miss),
+            reason: '${l.localeName} ${api.countryCode}',
+          );
+        }
+      }
+    });
+
     test('every locale carries the same city cases as the template', () {
       final template = _cityCases('lib/onevpn/l10n/onevpn_en.arb');
-      // 32 v2 cities and 43 later cities.
-      expect(template, hasLength(75));
-      expect(template.toSet(), hasLength(75));
+      // 32 v2 cities and 64 later cities.
+      expect(template, hasLength(96));
+      expect(template.toSet(), hasLength(96));
       final files = Directory('lib/onevpn/l10n')
           .listSync()
           .whereType<File>()

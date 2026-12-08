@@ -17,8 +17,8 @@ class OneVpnCatalogueEntry {
 
   final OneVpnApiLocation location;
 
-  /// True when this came from the compiled-in free list rather than from the
-  /// account. Drives the free badge and the row-name tier segment.
+  /// True when this came from the free list rather than from the account.
+  /// Drives the free badge and the row-name tier segment.
   final bool freeTier;
 }
 
@@ -52,7 +52,7 @@ class OneVpnCatalogue {
   final OneVpnTier tier;
 
   /// Everything to show, tagged with its origin. For the free tier this
-  /// includes the 30 teasers beside the three connectable entries.
+  /// includes the compiled teasers beside the connectable entries.
   final List<OneVpnCatalogueEntry> entries;
 
   /// A premium account currently shown the free catalogue, because its own
@@ -71,10 +71,10 @@ class OneVpnCatalogue {
 
   /// What routes to the paywall instead of to a tunnel.
   ///
-  /// Never a location the user can already dial from this catalogue. The free
-  /// list carries Singapore twice: a connectable entry and a teaser on the same
-  /// codes. This getter drops that teaser, so the paywall never sells a
-  /// location the user already has.
+  /// Never a location the user can already dial from this catalogue. A
+  /// signed-in free session's served locations can share codes with a
+  /// compiled teaser. This getter drops that teaser, so the paywall never
+  /// sells a location the user already has.
   List<OneVpnApiLocation> get teasers {
     final dialable = connectable
         .map((l) => '${l.countryCode}/${l.cityCode}')
@@ -109,8 +109,8 @@ class OneVpnCatalogue {
 
     if (usable.isNotEmpty) {
       // Premium lists the free nodes first, marked free, then its own. Only the
-      // three connectable free entries come across. The 30 teasers sell
-      // locations a premium account already has.
+      // connectable free entries come across. The teasers sell locations a
+      // premium account already has.
       return OneVpnCatalogue(
         tier: OneVpnTier.premium,
         entries: <OneVpnCatalogueEntry>[
@@ -122,9 +122,10 @@ class OneVpnCatalogue {
       );
     }
 
-    // A premium account with no usable entry gets the three connectable free
-    // entries, not all 33. A degraded catalogue carries no teasers: it means
-    // "we could not load what you have", never "buy what you have".
+    // A premium account with no usable entry gets the connectable free
+    // entries, not the whole free list. A degraded catalogue carries no
+    // teasers: it means "we could not load what you have", never "buy what you
+    // have".
     return OneVpnCatalogue.of(
       tier: OneVpnTier.premium,
       locations: _freeConnectable,
@@ -133,7 +134,8 @@ class OneVpnCatalogue {
     );
   }
 
-  /// The three free entries that can actually be dialed.
+  /// The free entries that can actually be dialed: the build's free
+  /// locations.
   ///
   /// Inside the free catalogue `isPremium` marks a teaser, so this filter
   /// drops the teasers. That meaning holds only for [kOneVpnFreeCatalogue].

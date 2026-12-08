@@ -43,20 +43,25 @@
 #
 # Flavor hooks activate as the product layer lands: when lib/onevpn exists its
 # localizations are generated and checked; once the entry point reads connection
-# credentials, ONEVPN_UUID / ONEVPN_PBK / ONEVPN_SID and ONEVPN_FREE_NODE_IPS
+# credentials, ONEVPN_UUID / ONEVPN_PBK / ONEVPN_SID and ONEVPN_FREE_NODES
 # come from the environment (never in-tree).
 #
 # Build-time configuration comes from env/local.json when that file exists: the
-# store SDK key, the connection credentials, the free node IP literals, the
-# failover domains, the AdMob app and interstitial ids, and the fake-purchase
-# toggle. The file is gitignored and absent in CI, so a CI build
+# store SDK key, the connection credentials, the failover domains, the AdMob
+# app and interstitial ids, and the fake-purchase toggle. The file is
+# gitignored and absent in CI, so a CI build
 # reads the empty-string fallbacks. Only the app builds take the file. The test
 # run never does. The names are the ONEVPN_* defines the app reads.
 #
-# `--aab` never reads env/local.json. It takes ONEVPN_RC_SDK_KEY, ONEVPN_UUID,
-# ONEVPN_PBK, ONEVPN_SID, ONEVPN_FREE_NODE_IPS, ONEVPN_FAILOVER_DOMAINS,
-# ONEVPN_ADMOB_APP_ID_ANDROID and ONEVPN_ADMOB_INTERSTITIAL_ANDROID from the
-# environment and sets
+# The free nodes come from env/free-nodes.json when that file exists. `--apk`
+# and `--ios` pass it to Flutter as ONEVPN_FREE_NODES, the file in base64 on
+# one line, in a second define file after env/local.json. The file is
+# gitignored and absent in CI.
+#
+# `--aab` never reads env/local.json or env/free-nodes.json. It takes
+# ONEVPN_RC_SDK_KEY, ONEVPN_UUID, ONEVPN_PBK, ONEVPN_SID, ONEVPN_FREE_NODES,
+# ONEVPN_FAILOVER_DOMAINS, ONEVPN_ADMOB_APP_ID_ANDROID and
+# ONEVPN_ADMOB_INTERSTITIAL_ANDROID from the environment and sets
 # ONEVPN_FAKE_PURCHASES to false. It refuses an empty store key and a test
 # store key. It refuses an empty value for any other of those names. It
 # refuses an AdMob id with Google's sample publisher id, and an app id or
@@ -161,11 +166,17 @@ if [ "$MODE" = "--aab" ]; then
   # holds the list without them.
   ONEVPN_FAILOVER_DOMAINS="$(printf '%s' "${ONEVPN_FAILOVER_DOMAINS:-}" \
     | tr '\t\r\n' '   ' | sed -E 's/^ +//; s/ +$//; s/ *, */,/g')"
+  # The free nodes value is base64, which holds no space. The release define
+  # file holds it without the spaces, tabs and line breaks of the secret. The
+  # value passes through a plain variable, so the scrub reads no labelled
+  # value in this file.
+  free_nodes="$(printf '%s' "${ONEVPN_FREE_NODES-}" | tr -d ' \t\r\n')"
+  ONEVPN_FREE_NODES="$free_nodes"
   # An empty connection value ships a free tier that cannot connect. An empty
   # failover list ships an app that never reaches the account API. An empty
   # or sample AdMob id ships Google's test ads. `--apk` and `--ios` keep these
   # fallbacks.
-  for name in ONEVPN_UUID ONEVPN_PBK ONEVPN_SID ONEVPN_FREE_NODE_IPS ONEVPN_FAILOVER_DOMAINS \
+  for name in ONEVPN_UUID ONEVPN_PBK ONEVPN_SID ONEVPN_FREE_NODES ONEVPN_FAILOVER_DOMAINS \
       ONEVPN_ADMOB_APP_ID_ANDROID ONEVPN_ADMOB_INTERSTITIAL_ANDROID; do
     if [ -z "${!name:-}" ]; then
       echo "refusing the release build: $name is empty" >&2
@@ -191,7 +202,7 @@ fi
 # or a control character fails the run.
 write_release_defines() {
   printf '{"ONEVPN_FAKE_PURCHASES":false'
-  for name in ONEVPN_RC_SDK_KEY ONEVPN_UUID ONEVPN_PBK ONEVPN_SID ONEVPN_FREE_NODE_IPS \
+  for name in ONEVPN_RC_SDK_KEY ONEVPN_UUID ONEVPN_PBK ONEVPN_SID ONEVPN_FREE_NODES \
       ONEVPN_FAILOVER_DOMAINS ONEVPN_ADMOB_APP_ID_ANDROID ONEVPN_ADMOB_INTERSTITIAL_ANDROID; do
     case "${!name:-}" in
       *[[:cntrl:]]* | *'"'* | *'\'*) echo "refusing the release build: $name holds a quote, a backslash or a control character" >&2; exit 4 ;;
@@ -217,6 +228,18 @@ fi
 if [ -f "$DEFINE_FILE" ]; then
   DART_DEFINES=(--dart-define-from-file="$DEFINE_FILE")
   step "reading dart-defines from $DEFINE_FILE"
+fi
+# A local app build's free nodes: env/free-nodes.json in base64 on one line,
+# written in the writer's shape to a second define file in the scratch
+# directory. Base64 holds no quote, backslash or control character. GNU base64
+# wraps its output and the macOS one does not, so the line breaks go.
+FREE_DEFINE_FILE=""
+if { [ "$MODE" = "--apk" ] || [ "$MODE" = "--ios" ]; } && [ -f env/free-nodes.json ]; then
+  FREE_DEFINE_FILE="$SCRATCH/free-nodes-define.json"
+  printf '{"%s":"%s"}\n' ONEVPN_FREE_NODES "$(base64 < env/free-nodes.json | tr -d '\n')" \
+    > "$FREE_DEFINE_FILE"
+  DART_DEFINES+=(--dart-define-from-file="$FREE_DEFINE_FILE")
+  step "reading ONEVPN_FREE_NODES from env/free-nodes.json"
 fi
 
 step "flutter pub get"
@@ -346,13 +369,14 @@ require_geodata() {
   done
 }
 
-# App builds that set the free triple must name a literal for every free
-# node. The guard reads the define file alone, the one source the build passes
-# to Flutter. It fails the build on an empty define, a missing host, a rejected
-# entry, or an unknown host. It prints hostnames and entry positions only.
+# Every app build fails on a free nodes value the app's parse refuses or that
+# two define files set. A build that sets the free triple fails without the
+# value. The release build also fails on a loopback, private, link-local or
+# documentation address. The guard reads the define files alone, the sources
+# the build passes to Flutter, and prints counts and positions only.
 if [ "$MODE" = "--apk" ] || [ "$MODE" = "--ios" ] || [ "$MODE" = "--aab" ]; then
-  step "verify free node IP literals"
-  dart --suppress-analytics run tool/check_free_node_ips.dart "$DEFINE_FILE"
+  step "verify free nodes"
+  dart --suppress-analytics run tool/check_free_nodes.dart "$DEFINE_FILE" ${FREE_DEFINE_FILE:+"$FREE_DEFINE_FILE"} "$MODE"
 fi
 
 # Every app build fails on a failover list the app's parse rejects. The

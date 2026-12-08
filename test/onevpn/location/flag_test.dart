@@ -23,9 +23,10 @@ void main() {
   test('every country of a served location draws its own flag', () {
     // Country codes of served locations. None takes an alias.
     const served = [
-      'ae', 'at', 'az', 'be', 'bg', 'ca', 'ch', 'ee', 'fi', 'gr', 'hk', //
-      'ie', 'it', 'ke', 'kz', 'lu', 'my', 'ph', 'ro', 'ru', 'tr', 'tw', //
-      'uz',
+      'ae', 'at', 'az', 'be', 'bg', 'ca', 'ch', 'co', 'cy', 'cz', 'dk', //
+      'ee', 'fi', 'gr', 'hk', 'hr', 'hu', 'ie', 'is', 'it', 'ke', 'kz', //
+      'lt', 'lu', 'lv', 'md', 'mk', 'my', 'no', 'pe', 'ph', 'ro', 'rs', //
+      'ru', 'si', 'sk', 'tr', 'tw', 'tz', 'uz',
     ];
     for (final code in served) {
       expect(OneVpnFlag.assetCode(code), code, reason: code);

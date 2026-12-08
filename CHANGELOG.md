@@ -3,6 +3,15 @@
 One entry per release, newest first. Each entry states the version, the date of its cut and the
 upstream pin. Its notes list each change with the platforms it affects.
 
+## 3.0.4 - 2026-12-08
+
+Upstream pin: `fb988b89c04e8411c0558ae0d2ee2b7c1ec3ba1f`
+
+Platforms: Android.
+
+- Updates to the location list. (Android)
+- Added ui and translations support for potential new server locations. (Android)
+
 ## 3.0.3 - 2026-11-26
 
 Upstream pin: `fb988b89c04e8411c0558ae0d2ee2b7c1ec3ba1f`

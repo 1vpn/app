@@ -41,8 +41,8 @@ class OneVpnLocationChoice {
   /// The code [city] is translated by. See [OneVpnLocation.displayCode].
   final String? displayCode;
 
-  /// True when the location came from the compiled-in free list. The row
-  /// then carries the free badge.
+  /// True when the location came from the free list. The row then carries
+  /// the free badge.
   final bool freeTier;
 
   /// The committed selection points at this location.
@@ -52,7 +52,7 @@ class OneVpnLocationChoice {
   /// zero-valid-node state. The condition is server-side, and no user retry
   /// clears it. The picker still lists and selects the location, and its
   /// connect fails with an error. A free location is always true, because
-  /// the free nodes are compiled in.
+  /// its servers come with the build or with the account's free tier.
   final bool available;
 }
 
@@ -91,8 +91,8 @@ class OneVpnLocationPickerModel {
   /// zero-valid-node locations, flagged unavailable.
   final List<OneVpnLocationChoice> locations;
 
-  /// The premium teasers, minus any teaser that duplicates a connectable
-  /// location, such as Singapore.
+  /// The premium teasers, minus any teaser on the codes of a connectable
+  /// location.
   final List<OneVpnLocationTeaser> teasers;
 
   /// A premium account shown the free nodes because its own list did not load.

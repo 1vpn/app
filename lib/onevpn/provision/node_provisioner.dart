@@ -15,7 +15,7 @@ import 'package:onexray/core/db/database/enum.dart';
 import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/onevpn/account/session.dart';
 import 'package:onexray/onevpn/catalogue/free_floor.dart';
-import 'package:onexray/onevpn/catalogue/free_node_ips.dart';
+import 'package:onexray/onevpn/catalogue/free_nodes.dart';
 import 'package:onexray/onevpn/catalogue/location.dart';
 import 'package:onexray/onevpn/catalogue/node_catalog.dart';
 import 'package:onexray/onevpn/model/user_data.dart';
@@ -77,15 +77,16 @@ class OneVpnNodeProvisioner {
   /// same name, or into a new row. Deletes ours that the catalogue dropped.
   /// Returns what is now runnable.
   ///
-  /// Account nodes take [credentials]. Nodes from the compiled-in free
-  /// catalogue take [freeCredentials] when given. The two triples are not
-  /// interchangeable. A premium account sees the free nodes alongside its own.
-  /// A free node rejects the account's REALITY triple, and its tunnel then
-  /// carries nothing. The sync skips and records a node with an incomplete
+  /// Account nodes take [credentials]. Nodes from the free catalogue take
+  /// [freeCredentials] when given. The two triples are not interchangeable. A
+  /// premium account sees the free nodes alongside its own. A free node
+  /// rejects the account's REALITY triple, and its tunnel then carries
+  /// nothing. The sync skips and records a node with an incomplete
   /// credential, and never substitutes another. The sync skips and records a
   /// free node with no IP literal the same way. A free node never dials its
-  /// hostname. The sync deletes the row of a free node with no literal, even
-  /// when nothing provisions.
+  /// hostname. The sync deletes the row of a free node with no literal, and
+  /// every free row no free location in the catalogue names, even when
+  /// nothing provisions.
   ///
   /// The sync runs in one transaction, so two overlapping syncs never write
   /// the same name twice. It deletes every repeat of a provisioned name and
@@ -118,11 +119,14 @@ class OneVpnNodeProvisioner {
     final errors = <String>[];
     // The row names of free nodes with no IP literal.
     final hostOnly = <String>{};
+    // The row names of every free node in the catalogue, provisioned or not.
+    final freeNames = <String>{};
 
     for (final location in locations) {
       for (var i = 0; i < location.servers.length; i++) {
         final server = location.servers[i];
         final name = location.rowName(i);
+        if (location.freeTier) freeNames.add(name);
         final noLiteral =
             location.freeTier && server.ip == null && server.ip6 == null;
         if (noLiteral) hostOnly.add(name);
@@ -139,7 +143,7 @@ class OneVpnNodeProvisioner {
           continue;
         }
         if (noLiteral) {
-          final message = _freeNoLiteralError(server.host);
+          final message = _freeNoLiteralError(name);
           if (!errors.contains(message)) errors.add(message);
           continue;
         }
@@ -169,14 +173,18 @@ class OneVpnNodeProvisioner {
     }
 
     // Deletes our repeated rows and our rows the catalogue no longer
-    // contains. A sync that provisions nothing deletes only the repeats and
-    // the free rows with no literal: an empty catalogue is a failure to load.
+    // contains. A sync that provisions nothing deletes only the repeats, the
+    // free rows with no literal, and the free rows no free location names:
+    // an empty account list is a failure to load. Every catalogue carries
+    // the build's free locations, so the free names never vanish that way.
     final keep = {for (final node in nodes) node.rowName};
     for (final row in rows) {
       if (!row.name.startsWith(OneVpnLocation.rowNamePrefix)) continue;
       final repeat = existing[row.name]!.id != row.id;
       final dropped = nodes.isEmpty
-          ? hostOnly.contains(row.name)
+          ? hostOnly.contains(row.name) ||
+                (row.name.startsWith(OneVpnLocation.freeRowNamePrefix) &&
+                    !freeNames.contains(row.name))
           : !keep.contains(row.name);
       if (repeat || dropped) await _db.coreConfigDao.deleteRow(row);
     }
@@ -231,26 +239,20 @@ class OneVpnNodeProvisioner {
   )..where((row) => row.type.equals(CoreConfigType.outbound.name))).get();
 }
 
-/// Logs every error in [result], then every entry the free node define rejects
-/// or does not know.
+/// Logs every error in [result], then every finding of the free nodes parse.
 ///
-/// [freeNodeIps] defaults to the build's define. Each line names a hostname, a
-/// city, or an entry position, never an address. The lines go to [ygLogger].
+/// [freeNodes] defaults to the build's value. Each line names a row, a city,
+/// a city code or a position, never an address or a server name. The lines
+/// go to [ygLogger].
 void oneVpnLogProvision(
   OneVpnProvisionResult result, {
-  OneVpnFreeNodeIps? freeNodeIps,
+  OneVpnFreeNodes? freeNodes,
 }) {
-  final ips = freeNodeIps ?? kOneVpnFreeNodeIps;
   for (final error in result.errors) {
     ygLogger('OneVpnNodeProvisioner: $error');
   }
-  for (final key in ips.malformed) {
-    ygLogger('OneVpnNodeProvisioner: ONEVPN_FREE_NODE_IPS rejects $key.');
-  }
-  for (final host in ips.unknown) {
-    ygLogger(
-      'OneVpnNodeProvisioner: ONEVPN_FREE_NODE_IPS names unknown host $host.',
-    );
+  for (final finding in (freeNodes ?? kOneVpnFreeNodes).findings) {
+    ygLogger('OneVpnNodeProvisioner: ONEVPN_FREE_NODES refused, $finding.');
   }
 }
 
@@ -265,8 +267,8 @@ const _freeUnconfiguredError =
 /// The error a free node records when the build names no IP literal for it.
 ///
 /// A free node dials its literal only. The sync skips a free node without one.
-/// Both provision callers log this error. The app-build guard fails a build
-/// that sets the free triple but not every free node's literal.
-String _freeNoLiteralError(String host) =>
-    'The free node $host has no IP literal. Build with '
-    '--dart-define ONEVPN_FREE_NODE_IPS.';
+/// Both provision callers log this error. It names the node by [rowName],
+/// never by a host.
+String _freeNoLiteralError(String rowName) =>
+    'The free node $rowName has no IP literal. Build with '
+    '--dart-define ONEVPN_FREE_NODES.';

@@ -1,10 +1,12 @@
 // The free/premium boundary: the free tier is never filtered.
 //
-// Pins three rules. The free catalogue keeps all 33 entries. A premium
+// Pins three rules. The free catalogue keeps all 72 entries. A premium
 // account gets the free nodes first, then its own, with no teasers. A
 // premium account with nothing usable falls back to the free floor and marks
 // it degraded. A signed-in free session takes the free tier its user data
 // carries when complete, and the compiled floor when absent or incomplete.
+// The free catalogue here is the fixture's three cities, then the compiled
+// teasers.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/onevpn/account/session.dart';
@@ -49,13 +51,47 @@ const _premiumTeaser = OneVpnApiLocation(
 
 void main() {
   group('the free catalogue matches v2', () {
-    test('33 entries, 3 connectable, 30 teasers', () {
-      expect(kOneVpnFreeCatalogue, hasLength(33));
+    test('72 entries, 3 connectable, 69 teasers', () {
+      expect(kOneVpnFreeCatalogue, hasLength(72));
       expect(kOneVpnFreeCatalogue.where((l) => l.isConnectable), hasLength(3));
+      expect(kOneVpnFreeCatalogue.where((l) => l.isPremium), hasLength(69));
     });
 
-    test('the three connectable cities are Amsterdam, Singapore and Los '
-        'Angeles', () {
+    test('the teasers run in English country-name order, South Korea under '
+        'K', () {
+      final teasers = kOneVpnFreeCatalogue.where((l) => !l.isConnectable);
+      // The list names each code, so a dropped, added or moved teaser fails.
+      expect(teasers.map((l) => l.cityCode), <String>[
+        'eze', 'mel', 'syd', 'vie', 'gyd', 'bru', 'sao', 'sof', 'yto', 'yul', //
+        'scl', 'bog', 'zag', 'qli', 'prg', 'cph', 'tll', 'hel', 'cdg', 'fra', //
+        'hkg', 'bud', 'rek', 'del', 'bom', 'cgk', 'dub', 'tlv', 'mxp', 'itm', //
+        'nrt', 'ala', 'nbo', 'icn', 'rix', 'vno', 'lux', 'kul', 'mex', 'rmo', //
+        'los', 'skp', 'osl', 'lim', 'waw', 'otp', 'mow', 'beg', 'bts', 'lju', //
+        'jnb', 'mad', 'sto', 'zrh', 'dar', 'bkk', 'ist', 'kbp', 'dxb', 'lhr', //
+        'man', 'ord', 'dfw', 'sea', 'sjc', 'mia', 'hnl', 'ewr', 'atl',
+      ]);
+      final countries = [
+        for (final l in teasers)
+          l.country == 'South Korea' ? 'Korea' : l.country,
+      ];
+      expect(countries, [...countries]..sort());
+    });
+
+    test('no city code appears twice, and no teaser shares a city with a '
+        'connectable entry', () {
+      final codes = kOneVpnFreeCatalogue.map((l) => l.cityCode).toList();
+      expect(codes.toSet(), hasLength(codes.length));
+      final connectable = kOneVpnFreeCatalogue.where((l) => l.isConnectable);
+      final teasers = kOneVpnFreeCatalogue.where((l) => !l.isConnectable);
+      for (final free in connectable) {
+        for (final teaser in teasers) {
+          expect(teaser.cityCode, isNot(free.cityCode), reason: teaser.city);
+          expect(teaser.city, isNot(free.city), reason: teaser.cityCode);
+        }
+      }
+    });
+
+    test('the connectable cities are the free locations in value order', () {
       final connectable = kOneVpnFreeCatalogue
           .where((l) => l.isConnectable)
           .map((l) => l.city)
@@ -65,40 +101,13 @@ void main() {
       expect(connectable, <String>['Amsterdam', 'Singapore', 'Los Angeles']);
     });
 
-    test('Amsterdam and Los Angeles have four servers, Singapore two, and '
-        'every teaser none', () {
-      const servers = <String, int>{
-        'Amsterdam': 4,
-        'Singapore': 2,
-        'Los Angeles': 4,
-      };
+    test('each free city keeps its servers, and every teaser has none', () {
       for (final location in kOneVpnFreeCatalogue) {
         expect(
           location.servers?.length ?? 0,
-          location.isConnectable ? servers[location.city] : 0,
+          location.isConnectable ? 2 : 0,
           reason: location.city,
         );
-      }
-    });
-
-    test('node 3 presents the SNI of node 2, and node 4 that of node 1', () {
-      // The endpoint sweep bars the SNI names from tests. The pin compares
-      // each server with its siblings.
-      for (final location in kOneVpnFreeCatalogue) {
-        final servers = location.servers ?? const <OneVpnApiServer>[];
-        for (final (i, server) in servers.indexed) {
-          expect(
-            server.host.split('.').first,
-            endsWith('-node-${i + 1}'),
-            reason: server.host,
-          );
-        }
-        if (servers.length < 2) continue;
-        final sni = [for (final server in servers) server.realityServerName];
-        expect(sni[0], isNot(sni[1]), reason: location.city);
-        if (servers.length == 4) {
-          expect(sni.sublist(2), [sni[1], sni[0]], reason: location.city);
-        }
       }
     });
 
@@ -117,7 +126,7 @@ void main() {
 
   group('the trap', () {
     test(
-      'the premium filter applied to the free list would delete 30 of 33',
+      'the premium filter applied to the free list would delete 69 of 72',
       () {
         // This test runs no catalogue code. It applies the premium filter to
         // the free list and counts the loss.
@@ -126,7 +135,7 @@ void main() {
             .toList();
 
         expect(filtered, hasLength(3));
-        expect(kOneVpnFreeCatalogue.length - filtered.length, 30);
+        expect(kOneVpnFreeCatalogue.length - filtered.length, 69);
       },
     );
 
@@ -134,10 +143,8 @@ void main() {
       final catalogue = OneVpnCatalogue.forSession(null);
 
       expect(catalogue.tier, OneVpnTier.free);
-      expect(catalogue.locations, hasLength(33));
-      // The data holds 30 teasers, and the catalogue shows 29. It drops the
-      // Singapore teaser, which duplicates a connectable Singapore.
-      expect(catalogue.teasers, hasLength(29));
+      expect(catalogue.locations, hasLength(72));
+      expect(catalogue.teasers, hasLength(69));
       expect(catalogue.connectable, hasLength(3));
       expect(catalogue.isDegraded, isFalse);
     });
@@ -159,7 +166,7 @@ void main() {
       // An account is not a paid account. The server never sends these to a
       // free account, and the client must not rely on that.
       expect(catalogue.tier, OneVpnTier.free);
-      expect(catalogue.locations, hasLength(33));
+      expect(catalogue.locations, hasLength(72));
     });
 
     test('an unconfirmed premium grant unlocks the catalogue', () {
@@ -198,7 +205,7 @@ void main() {
       expect(catalogue.isDegraded, isFalse);
     });
 
-    test('premium does NOT inherit the 30 teasers', () {
+    test('premium does NOT inherit the teasers', () {
       final catalogue = OneVpnCatalogue.forSession(
         _session(
           isPremium: true,
@@ -241,7 +248,7 @@ void main() {
         expect(
           catalogue.entries.where((e) => e.freeTier).length,
           3,
-          reason: 'exactly the three compiled-in free nodes, and nothing else',
+          reason: 'exactly the three free list locations, and nothing else',
         );
       },
     );
@@ -427,16 +434,18 @@ void main() {
       expect(teaser.premium, isTrue);
     });
 
-    test('the free catalogue yields exactly 10 provisionable servers', () {
+    test('the free catalogue yields exactly its free servers', () {
       final domain = kOneVpnFreeCatalogue
           .map((l) => OneVpnLocation.fromApi(l, freeTier: true))
           .toList();
 
-      expect(domain, hasLength(33));
+      expect(domain, hasLength(72));
       expect(
         domain.fold<int>(0, (int sum, l) => sum + l.servers.length),
-        10,
-        reason: '4 + 2 + 4 servers; the 30 teasers contribute nothing',
+        6,
+        reason:
+            'two servers in each of three cities; the 69 teasers '
+            'contribute nothing',
       );
     });
 
@@ -571,12 +580,12 @@ void main() {
   });
 
   group('the catalogue source', () {
-    test('the static catalogue carries all 33', () async {
-      expect(await const OneVpnStaticCatalog().locations(), hasLength(33));
+    test('the static catalogue carries all 72', () async {
+      expect(await const OneVpnStaticCatalog().locations(), hasLength(72));
     });
 
     test('the session catalogue follows the tier', () async {
-      expect(await const OneVpnSessionCatalog(null).locations(), hasLength(33));
+      expect(await const OneVpnSessionCatalog(null).locations(), hasLength(72));
       expect(
         await OneVpnSessionCatalog(
           _session(
@@ -596,7 +605,7 @@ void main() {
         // unreadable state reaches forSession as null and the free path.
         expect(
           await const OneVpnSessionCatalog(null).locations(),
-          hasLength(33),
+          hasLength(72),
         );
         expect(OneVpnCatalogue.forSession(null).tier, OneVpnTier.free);
       },
@@ -604,7 +613,7 @@ void main() {
   });
 
   group('a teaser never duplicates a location the user can already dial', () {
-    test('the free catalogue lists Singapore once', () {
+    test('the free catalogue offers no dialable city', () {
       final catalogue = OneVpnCatalogue.forSession(null);
       final dialable = catalogue.connectable
           .map((l) => '${l.countryCode}/${l.cityCode}')
@@ -616,9 +625,31 @@ void main() {
           reason: '${teaser.city} is dialable and still offered as an upsell',
         );
       }
-      // The data carries both Singapore entries. The shown list carries one.
       final shown = [...catalogue.connectable, ...catalogue.teasers];
       expect(shown.where((l) => l.cityCode == 'sgp'), hasLength(1));
+    });
+
+    test('a served free city on a teaser code drops that teaser', () {
+      const frankfurt = OneVpnApiLocation(
+        city: 'Frankfurt',
+        cityCode: 'fra',
+        country: 'Germany',
+        countryCode: 'de',
+        servers: <OneVpnApiServer>[
+          OneVpnApiServer(host: 'free-fra-1.example.invalid', ip: '192.0.2.30'),
+        ],
+      );
+      final catalogue = OneVpnCatalogue.forSession(
+        _session(isPremium: false, locations: const [frankfurt]),
+      );
+      // The data carries the Frankfurt teaser after the served Frankfurt.
+      expect(
+        catalogue.locations.where((l) => l.cityCode == 'fra'),
+        hasLength(2),
+      );
+      expect(catalogue.connectable, [frankfurt]);
+      expect(catalogue.teasers, hasLength(68));
+      expect(catalogue.teasers.map((l) => l.cityCode), isNot(contains('fra')));
     });
   });
 }

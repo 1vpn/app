@@ -1,6 +1,6 @@
 // Where the node list comes from.
 //
-// Two sources share one shape. The free tier is compiled in
+// Two sources share one shape. The free tier comes with the build
 // ([kOneVpnFreeCatalogue]). Premium comes from the account API on the persisted
 // session. Both are [OneVpnApiLocation] lists. Both map to the domain model
 // through [OneVpnLocation.fromApi], so no downstream code knows the source.
@@ -78,9 +78,9 @@ List<OneVpnCatalogueDomainPair> oneVpnCatalogueDomainPairs(
   return List<OneVpnCatalogueDomainPair>.unmodifiable(out);
 }
 
-/// The free tier, all 33 entries.
+/// The free tier, every entry of the build's free catalogue.
 ///
-/// The list includes the 30 teasers, which have no servers. They map to
+/// The list includes the teasers, which have no servers. They map to
 /// `servers: []`, so the provisioner walks past them with no special case.
 /// The free branch never filters them out. See [OneVpnCatalogue].
 class OneVpnStaticCatalog implements OneVpnNodeCatalog {

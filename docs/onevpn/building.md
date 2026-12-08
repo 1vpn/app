@@ -68,10 +68,11 @@ Create `env/local.json`, a JSON object whose keys are the defines below, and fil
 you have. The file is not part of this tree. It holds credentials, so never commit it. App
 builds read it. The test run does not.
 
-- `ONEVPN_UUID`, `ONEVPN_PBK` and `ONEVPN_SID` configure the free locations. Empty, the free
-  catalogue is empty.
-- `ONEVPN_FREE_NODE_IPS` names an IP literal for each free location. A build that sets the
-  three connection defines fails unless every free location has one.
+- `ONEVPN_UUID`, `ONEVPN_PBK` and `ONEVPN_SID` configure the free locations. Empty, no free
+  location connects.
+- `ONEVPN_FREE_NODES` carries the free locations. Leave it empty in `env/local.json` and write
+  `env/free-nodes.json` instead, as below. Empty, the picker lists no free city, only the
+  locked locations. A build that sets the three connection defines fails without it.
 - `ONEVPN_FAILOVER_DOMAINS` names the domains the app reaches the service on. It is a list
   of bare hostnames separated by commas, in priority order. The first is the primary.
   Spaces and letter case around an entry do not matter. Empty, sign-in and every account
@@ -95,6 +96,51 @@ builds read it. The test run does not.
   receive test creatives. Empty, the SDK gets no test device. The release bundle never reads
   these three, because `--aab` writes its defines from a fixed list without them.
 
+### The free nodes
+
+`env/free-nodes.json` lists the free locations. It is not part of this tree either, so never
+commit it. `tool/build.sh --apk` and `--ios` encode it in base64 on one line and pass it as
+`ONEVPN_FREE_NODES` in a second define file after `env/local.json`. A value in both places fails
+the build.
+
+The file holds one key, `locations`. Each location has exactly `city`, `cityCode`, `country`,
+`countryCode` and `servers`. Each server has exactly `ip`, an IPv4 address, an optional `ip6`,
+an IPv6 address, and `realityServerName`, the host name the server presents. An unknown key,
+an address named twice or a city code named twice fails every app build, and so does a
+malformed value. The picker lists the cities in file order. A server's position in its city
+names its row, so add a server at the end of its city and remove one from the end. This example
+uses documentation addresses and reserved names:
+
+```json
+{
+  "locations": [
+    {
+      "city": "Amsterdam",
+      "cityCode": "ams",
+      "country": "Netherlands",
+      "countryCode": "nl",
+      "servers": [
+        {"ip": "192.0.2.11", "realityServerName": "www.example.com"},
+        {"ip": "192.0.2.12", "ip6": "2001:db8:a::12", "realityServerName": "www.example.org"}
+      ]
+    },
+    {
+      "city": "Singapore",
+      "cityCode": "sgp",
+      "country": "Singapore",
+      "countryCode": "sg",
+      "servers": [
+        {"ip": "198.51.100.21", "realityServerName": "www.example.com"}
+      ]
+    }
+  ]
+}
+```
+
+The build prints the counts it read, here 2 cities and 3 servers, and never an address. A plain
+`flutter run` needs the define passed by hand, with the output of
+`base64 < env/free-nodes.json | tr -d '\n'` as its value.
+
 ## 5. Test and build
 
 ```sh
@@ -107,8 +153,10 @@ mise exec -- tool/build.sh --apk --unpinned-core   # with an aar built from sour
 
 `tool/build.sh --aab` builds the release bundle at
 `build/app/outputs/bundle/release/app-release.aab`. It reads the version from
-`tool/release.env` and the defines from the environment, never `env/local.json`. It sets
-`ONEVPN_FAKE_PURCHASES` to `false` and refuses an empty or `test_` store key and an empty failover list.
+`tool/release.env` and the defines from the environment, never `env/local.json` or
+`env/free-nodes.json`. It sets `ONEVPN_FAKE_PURCHASES` to `false` and refuses an empty or `test_`
+store key and an empty failover list. `ONEVPN_FREE_NODES` in the environment is the file in base64,
+and the bundle refuses it empty or with a loopback, private, link-local or documentation address.
 
 The bundle is unsigned. `--aab --signed` signs it with your own upload key, named in
 `android/keystore/keystore.properties`. A release never signs with the debug key.

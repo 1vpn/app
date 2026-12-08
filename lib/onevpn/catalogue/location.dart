@@ -26,6 +26,7 @@ class OneVpnServer {
     this.ip6,
   });
 
+  /// The node's host name. Empty for a free node known by its literal alone.
   final String host;
   final String sni;
 
@@ -86,8 +87,8 @@ class OneVpnLocation {
   /// false or absent. Use [freeTier] to ask which list a location came from.
   final bool premium;
 
-  /// True when the location came from the compiled-in free list rather than
-  /// from the account.
+  /// True when the location came from the free list rather than from the
+  /// account.
   final bool freeTier;
 
   /// Maps the wire shape onto the domain model.

@@ -60,14 +60,14 @@ The file is not part of this tree. It holds credentials, so never commit it.
 | Define | Holds |
 |---|---|
 | `ONEVPN_UUID`, `ONEVPN_PBK`, `ONEVPN_SID` | The connection credentials for the free locations |
-| `ONEVPN_FREE_NODE_IPS` | The IP literal for each free location |
+| `ONEVPN_FREE_NODES` | The free locations: `env/free-nodes.json` in base64 on one line, which `tool/build.sh` encodes. Empty, the picker lists no free city |
 | `ONEVPN_FAILOVER_DOMAINS` | The domains the app reaches the service on: bare hostnames separated by commas, in priority order. Empty, the app reaches no account server and no connection completes |
 | `ONEVPN_RC_SDK_KEY` | The store SDK key for in-app purchases |
 | `ONEVPN_FAKE_PURCHASES` | `true` runs the paywall against a local fake store |
 | `ONEVPN_ADMOB_APP_ID_ANDROID`, `ONEVPN_ADMOB_INTERSTITIAL_ANDROID` | The AdMob app and interstitial ids. Empty, the build takes Google's test ids |
 
-An empty define builds and runs. With the three connection defines empty, the free catalogue is
-empty. With no store key, the paywall shows placeholder pricing. With no failover domains, sign-in
+An empty define builds and runs. With the three connection defines empty, no free location
+connects. With no store key, the paywall shows placeholder pricing. With no failover domains, sign-in
 and every account call report that the server could not be reached. No connection completes
 either, because no probe answers. A failover list that is not bare hostnames separated by commas
 fails every app build.

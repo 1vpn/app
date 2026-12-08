@@ -15,12 +15,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/db/database/enum.dart';
 import 'package:onexray/onevpn/account/session.dart';
-import 'package:onexray/onevpn/catalogue/free_node_ips.dart';
+import 'package:onexray/onevpn/catalogue/free_floor.dart';
+import 'package:onexray/onevpn/catalogue/free_nodes.dart';
 import 'package:onexray/onevpn/catalogue/location.dart';
 import 'package:onexray/onevpn/catalogue/node_catalog.dart';
 import 'package:onexray/onevpn/model/user_data.dart';
 import 'package:onexray/onevpn/provision/node_provisioner.dart';
 import 'package:onexray/service/servers/outbound/state_db.dart';
+
+import '../support/free_nodes_fixture.dart';
 
 const _account = OneVpnCredentials(
   uuid: 'acct-uuid',
@@ -293,7 +296,7 @@ void main() {
     );
 
     test(
-      'a free node with no IP literal is skipped and recorded by hostname',
+      'a free node with no IP literal is skipped and recorded by row name',
       () async {
         final result = await provisioner.sync(
           _account,
@@ -305,8 +308,8 @@ void main() {
         );
 
         expect(result.errors, <String>[
-          'The free node free-ams.example.invalid has no IP literal. Build '
-              'with --dart-define ONEVPN_FREE_NODE_IPS.',
+          'The free node 1vpn·free·ams·1 has no IP literal. Build with '
+              '--dart-define ONEVPN_FREE_NODES.',
         ]);
         expect(
           (await rowsByName()).keys,
@@ -447,6 +450,48 @@ void main() {
       },
     );
 
+    test('a free row no free location names goes even when nothing '
+        'provisions', () async {
+      // A build with no free nodes lists no free city. Its stale free rows
+      // must not stay dialable through Automatic.
+      await provisioner.sync(
+        _account,
+        freeCredentials: _free,
+        catalogOverride: const _FakeCatalog([_freeAmsterdam, _accountLondon]),
+      );
+      await insertForeignRow('my own server');
+
+      final result = await provisioner.sync(
+        _account,
+        freeCredentials: _free,
+        catalogOverride: const _FakeCatalog([_teaser]),
+      );
+
+      expect(result.nodes, isEmpty);
+      expect((await rowsByName()).keys.toSet(), <String>{
+        '1vpn·acct·lhr·1',
+        'my own server',
+      }, reason: 'the account row keeps its rule, and the free row goes');
+    });
+
+    test('a free row a free location still names stays when nothing '
+        'provisions', () async {
+      await provisioner.sync(
+        _account,
+        freeCredentials: _free,
+        catalogOverride: const _FakeCatalog([_freeAmsterdam]),
+      );
+
+      final result = await provisioner.sync(
+        _account,
+        freeCredentials: _incomplete,
+        catalogOverride: const _FakeCatalog([_freeAmsterdam]),
+      );
+
+      expect(result.nodes, isEmpty);
+      expect((await rowsByName()).keys, <String>['1vpn·free·ams·1']);
+    });
+
     test('a location that left the catalogue takes its row with it', () async {
       await provisioner.sync(
         _account,
@@ -532,7 +577,7 @@ void main() {
       addTearDown(() => debugPrint = previous);
     });
 
-    test('names every error, then every define entry it cannot use', () async {
+    test('names every error, then every finding of the free nodes', () async {
       final result = await provisioner.sync(
         _account,
         freeCredentials: _free,
@@ -541,29 +586,52 @@ void main() {
           _accountLondon,
         ]),
       );
-      final ips = OneVpnFreeNodeIps.parse(
-        'free-ams.example.invalid=not-an-address,192.0.2.7,'
-        'other.example.invalid=192.0.2.8',
-        hosts: const ['free-ams.example.invalid'],
+      final value = {
+        'locations': [
+          {
+            'city': 'Amsterdam',
+            'cityCode': 'ams',
+            'country': 'Netherlands',
+            'countryCode': 'nl',
+            'servers': [
+              {'ip': 'not-an-address', 'realityServerName': 'www.example.com'},
+              {'ip': '192.0.2.7', 'realityServerName': 'www.example.com'},
+              {'ip': '192.0.2.7', 'realityServerName': 'www.example.org'},
+            ],
+          },
+          {'city': 'Nowhere'},
+        ],
+      };
+      final nodes = OneVpnFreeNodes.parse(
+        base64.encode(utf8.encode(jsonEncode(value))),
       );
 
-      oneVpnLogProvision(result, freeNodeIps: ips);
+      oneVpnLogProvision(result, freeNodes: nodes);
 
       expect(logs, <String>[
-        'OneVpnNodeProvisioner: The free node free-ams.example.invalid has no '
-            'IP literal. Build with --dart-define ONEVPN_FREE_NODE_IPS.',
-        'OneVpnNodeProvisioner: ONEVPN_FREE_NODE_IPS rejects '
-            'free-ams.example.invalid.',
-        'OneVpnNodeProvisioner: ONEVPN_FREE_NODE_IPS rejects entry 2.',
-        'OneVpnNodeProvisioner: ONEVPN_FREE_NODE_IPS names unknown host '
-            'other.example.invalid.',
+        'OneVpnNodeProvisioner: The free node 1vpn·free·ams·1 has no IP '
+            'literal. Build with --dart-define ONEVPN_FREE_NODES.',
+        'OneVpnNodeProvisioner: ONEVPN_FREE_NODES refused, ams server 1 has '
+            'no IPv4 ip.',
+        'OneVpnNodeProvisioner: ONEVPN_FREE_NODES refused, ams server 3 '
+            'repeats an address of ams server 2.',
+        'OneVpnNodeProvisioner: ONEVPN_FREE_NODES refused, location 2 has no '
+            'cityCode.',
+        'OneVpnNodeProvisioner: ONEVPN_FREE_NODES refused, location 2 has no '
+            'country.',
+        'OneVpnNodeProvisioner: ONEVPN_FREE_NODES refused, location 2 has no '
+            'countryCode.',
+        'OneVpnNodeProvisioner: ONEVPN_FREE_NODES refused, location 2 has no '
+            'servers.',
       ]);
       for (final line in logs) {
         expect(line, isNot(contains('192.0.2.')));
+        expect(line, isNot(contains('example')));
       }
     });
 
-    test('without the define it logs the provision errors alone', () {
+    test('without a free nodes value it logs the provision errors alone', () {
+      // The suite passes no define, so the build's value is empty.
       oneVpnLogProvision(
         const OneVpnProvisionResult(
           nodes: [],
@@ -613,6 +681,11 @@ void main() {
           ),
         ],
       );
+      // The suite's build carries no free triple. Its floor then provisions
+      // nothing, so the build here carries no free location either, as a
+      // keyless build does.
+      debugOneVpnFreeLocations = const [];
+      addTearDown(() => debugOneVpnFreeLocations = kTestFreeLocations);
       await insertForeignRow('a node I pasted in myself');
       await provisioner.provisionForSession(served);
       expect(

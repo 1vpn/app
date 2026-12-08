@@ -5,10 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/onevpn/account/session.dart';
 import 'package:onexray/onevpn/catalogue/catalogue.dart';
+import 'package:onexray/onevpn/catalogue/free_floor.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_en.dart';
 import 'package:onexray/onevpn/location/location_picker_model.dart';
 import 'package:onexray/onevpn/model/user_data.dart';
 import 'package:onexray/service/connect/settings.dart';
+
+import '../support/free_nodes_fixture.dart';
 
 CoreConfigData _node(String name, {int id = 1}) => CoreConfigData(
   id: id,
@@ -41,7 +44,7 @@ List<CoreConfigData> _freeFloorRows() => [
 ];
 
 void main() {
-  test('the free catalogue renders three locations and twenty-nine teasers, '
+  test('the free catalogue renders three locations and sixty-nine teasers, '
       'Automatic selected by default', () {
     final model = OneVpnLocationPickerModel.from(
       catalogue: OneVpnCatalogue.forSession(null),
@@ -57,8 +60,9 @@ void main() {
     expect(model.locations.every((l) => l.freeTier), isTrue);
     expect(model.locations.every((l) => l.available), isTrue);
     expect(model.locations.every((l) => !l.selected), isTrue);
-    // The data holds thirty teasers. The model drops the Singapore duplicate.
-    expect(model.teasers, hasLength(29));
+    expect(model.teasers, hasLength(69));
+    expect(model.teasers.first.city, 'Buenos Aires');
+    expect(model.teasers.last.city, 'Atlanta');
     expect(model.teasers.any((t) => t.city == 'Singapore'), isFalse);
     expect(model.degraded, isFalse);
     expect(model.empty, isFalse);
@@ -253,6 +257,37 @@ void main() {
     );
     expect(model.freeHidden, isFalse);
     expect(model.locations, hasLength(3));
+  });
+
+  group('a free city on a teaser code', () {
+    tearDown(() => debugOneVpnFreeLocations = kTestFreeLocations);
+
+    test('hides that teaser on the picker', () {
+      debugOneVpnFreeLocations = [
+        ...kTestFreeLocations,
+        const OneVpnApiLocation(
+          city: 'Frankfurt',
+          cityCode: 'fra',
+          country: 'Germany',
+          countryCode: 'de',
+          servers: [
+            OneVpnApiServer(
+              host: '',
+              realityServerName: 'www.example.com',
+              ip: '192.0.2.40',
+            ),
+          ],
+        ),
+      ];
+      final model = OneVpnLocationPickerModel.from(
+        catalogue: OneVpnCatalogue.forSession(null),
+        servers: _freeFloorRows(),
+        selection: const ServerSelection.automatic(),
+      );
+      expect(model.locations.map((l) => l.city), contains('Frankfurt'));
+      expect(model.teasers, hasLength(68));
+      expect(model.teasers.any((t) => t.city == 'Frankfurt'), isFalse);
+    });
   });
 
   test('a premium account with nothing usable is degraded: the free nodes, no '

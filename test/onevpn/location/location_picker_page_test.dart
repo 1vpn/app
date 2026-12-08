@@ -19,6 +19,7 @@ import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/onevpn/account/account_service.dart';
 import 'package:onexray/onevpn/account/session.dart';
 import 'package:onexray/onevpn/catalogue/catalogue.dart';
+import 'package:onexray/onevpn/catalogue/free_floor.dart';
 import 'package:onexray/onevpn/l10n/generated/onevpn_localizations_en.dart';
 import 'package:onexray/onevpn/location/flag.dart';
 import 'package:onexray/onevpn/location/location_picker_model.dart';
@@ -75,10 +76,13 @@ OneVpnSession _premium() => const OneVpnSession(
   locations: <OneVpnApiLocation>[],
 );
 
+/// Opens [page] at [size] and settles. With [settle] false, it pumps the
+/// first frame only.
 Future<void> _pump(
   WidgetTester tester,
   Widget page, {
   Size size = kPortraitViewport,
+  bool settle = true,
 }) async {
   await setViewport(tester, size);
   await tester.pumpWidget(
@@ -94,7 +98,7 @@ Future<void> _pump(
       home: page,
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 /// A premium session with one account location, Tokyo.
@@ -117,51 +121,56 @@ OneVpnSession _premiumWithTokyo() => const OneVpnSession(
   ],
 );
 
-/// Twenty account cities, `c01` to `c20`. At 360x800 the last ones sit past
-/// the fold.
-final _cityCodes = [for (var i = 1; i <= 20; i++) 'c${'$i'.padLeft(2, '0')}'];
+/// The code of account city [n], from `c01`. The city is named `City c01`.
+String _cityCode(int n) => 'c${'$n'.padLeft(2, '0')}';
 
-/// A picker over [_cityCodes], every city provisioned, with [selection]
-/// committed.
+/// A picker over [cities] account cities, `c01` on, every city provisioned,
+/// with [selection] committed. At 360x800 the twentieth city sits past the
+/// fold. [name] names city [n], `City c01` on by default.
 OneVpnLocationPickerPage _cityPicker({
   required ServerSelection selection,
   Future<void> Function(BuildContext, ServerSelection, String)? onSelect,
-}) => OneVpnLocationPickerPage(
-  accountState: ValueNotifier(
-    OneVpnAccountSignedIn(
-      OneVpnSession(
-        sessionAuthToken: 'token',
-        username: 'someone',
-        email: 'someone@example.invalid',
-        isPremium: true,
-        credentials: const OneVpnCredentials(
-          uuid: 'u',
-          publicKey: 'p',
-          shortId: 's',
+  int cities = 20,
+  String Function(int n)? name,
+}) {
+  final codes = [for (var i = 1; i <= cities; i++) _cityCode(i)];
+  return OneVpnLocationPickerPage(
+    accountState: ValueNotifier(
+      OneVpnAccountSignedIn(
+        OneVpnSession(
+          sessionAuthToken: 'token',
+          username: 'someone',
+          email: 'someone@example.invalid',
+          isPremium: true,
+          credentials: const OneVpnCredentials(
+            uuid: 'u',
+            publicKey: 'p',
+            shortId: 's',
+          ),
+          locations: [
+            for (final (i, code) in codes.indexed)
+              OneVpnApiLocation(
+                city: name?.call(i + 1) ?? 'City $code',
+                cityCode: code,
+                country: 'Japan',
+                countryCode: 'jp',
+                servers: [OneVpnApiServer(host: '$code.example.invalid')],
+              ),
+          ],
         ),
-        locations: [
-          for (final code in _cityCodes)
-            OneVpnApiLocation(
-              city: 'City $code',
-              cityCode: code,
-              country: 'Japan',
-              countryCode: 'jp',
-              servers: [OneVpnApiServer(host: '$code.example.invalid')],
-            ),
-        ],
       ),
     ),
-  ),
-  serversStream: Stream.value([
-    for (var i = 0; i < _cityCodes.length; i++)
-      _node('1vpn·acct·${_cityCodes[i]}·1', id: 10 + i),
-  ]),
-  initialSelection: selection,
-  selectionStream: const Stream.empty(),
-  onSelect: onSelect ?? (_, _, _) async {},
-  onPaywall: (_) {},
-  onRetry: () async {},
-);
+    serversStream: Stream.value([
+      for (var i = 0; i < codes.length; i++)
+        _node('1vpn·acct·${codes[i]}·1', id: 10 + i),
+    ]),
+    initialSelection: selection,
+    selectionStream: const Stream.empty(),
+    onSelect: onSelect ?? (_, _, _) async {},
+    onPaywall: (_) {},
+    onRetry: () async {},
+  );
+}
 
 /// An entitled audience, so the recurring paywall never opens.
 class _EntitledAudience implements OneVpnPaywallAudience {
@@ -1208,6 +1217,197 @@ void main() {
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;
     expect(position.pixels, 0);
+  });
+
+  group('a long list', () {
+    /// The list's scroll position.
+    ScrollPosition position(WidgetTester tester) =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+
+    // The incoming catalogue's length and twice it. A row this far down
+    // lies past the rows the list builds ahead of the viewport.
+    for (final cities in [72, 150]) {
+      for (final pick in {1, cities ~/ 2, cities}) {
+        final code = _cityCode(pick);
+        testWidgets('of $cities cities at 360x800 opens with City $code '
+            'selected in view', (tester) async {
+          await _pump(
+            tester,
+            _cityPicker(
+              cities: cities,
+              selection: ServerSelection.location('1vpn·acct·$code'),
+            ),
+          );
+
+          expect(find.byKey(OneVpnConstrainedBody.stackedKey), findsOneWidget);
+          expect(find.text('City $code').hitTestable(), findsOneWidget);
+        });
+      }
+    }
+
+    testWidgets('of 150 cities opens at the top with Automatic selected', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _cityPicker(cities: 150, selection: const ServerSelection.automatic()),
+      );
+
+      expect(
+        find.text(l.onevpnAutomaticSelection).hitTestable(),
+        findsOneWidget,
+      );
+      expect(position(tester).pixels, 0);
+    });
+
+    for (final size in [kLandscapeViewport, kTabletLandscapeViewport]) {
+      testWidgets('of 150 cities at ${size.width.toInt()}x'
+          '${size.height.toInt()} opens the grid with the last city selected '
+          'in view', (tester) async {
+        await _pump(
+          tester,
+          _cityPicker(
+            cities: 150,
+            selection: ServerSelection.location('1vpn·acct·${_cityCode(150)}'),
+          ),
+          size: size,
+        );
+
+        expect(find.byKey(OneVpnLocationPickerPage.gridKey), findsOneWidget);
+        expect(
+          find.text('City ${_cityCode(150)}').hitTestable(),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('of 150 cities keeps the last city selected in view after '
+        'each layout change', (tester) async {
+      await _pump(
+        tester,
+        _cityPicker(
+          cities: 150,
+          selection: ServerSelection.location('1vpn·acct·${_cityCode(150)}'),
+        ),
+      );
+      final selected = find.text('City ${_cityCode(150)}').hitTestable();
+      expect(selected, findsOneWidget);
+
+      await setViewport(tester, kLandscapeViewport);
+      await tester.pumpAndSettle();
+      expect(find.byKey(OneVpnLocationPickerPage.gridKey), findsOneWidget);
+      expect(selected, findsOneWidget);
+
+      await setViewport(tester, kPortraitViewport);
+      await tester.pumpAndSettle();
+      expect(find.byKey(OneVpnConstrainedBody.stackedKey), findsOneWidget);
+      expect(selected, findsOneWidget);
+    });
+
+    testWidgets('of three free cities and 69 teasers opens with the last free '
+        'city selected in view', (tester) async {
+      await _pump(
+        tester,
+        OneVpnLocationPickerPage(
+          accountState: ValueNotifier(const OneVpnAccountSignedOut()),
+          catalogue: OneVpnCatalogue.of(
+            tier: OneVpnTier.free,
+            freeTier: true,
+            locations: [
+              for (final location in kOneVpnFreeCatalogue)
+                if (location.isConnectable && !location.isPremium) location,
+              for (var i = 1; i <= 69; i++)
+                OneVpnApiLocation(
+                  city: 'Teaser $i',
+                  cityCode: 't$i',
+                  country: 'Japan',
+                  countryCode: 'jp',
+                  isPremium: true,
+                ),
+            ],
+          ),
+          serversStream: Stream.value(_freeFloorRows()),
+          initialSelection: const ServerSelection.location('1vpn·free·lax'),
+          selectionStream: const Stream.empty(),
+          onSelect: (_, _, _) async {},
+          onPaywall: (_) {},
+          onRetry: () async {},
+        ),
+      );
+
+      expect(find.text('Los Angeles').hitTestable(), findsOneWidget);
+      expect(find.text('Teaser 69'), findsNothing);
+    });
+
+    testWidgets('of 55 cities at 360x800 and twice the text size opens with '
+        'the last city selected in view', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pump(
+        tester,
+        _cityPicker(
+          cities: 55,
+          selection: ServerSelection.location('1vpn·acct·${_cityCode(55)}'),
+        ),
+      );
+
+      expect(find.text('City ${_cityCode(55)}').hitTestable(), findsOneWidget);
+    });
+
+    // The jump toward the last row aims past the list's true end. Each frame
+    // is checked, so a spring back over several frames fails.
+    for (final cities in [72, 150]) {
+      testWidgets('of $cities cities is never past its end after a frame when '
+          'it opens with the last city selected', (tester) async {
+        await _pump(
+          tester,
+          _cityPicker(
+            cities: cities,
+            selection: ServerSelection.location(
+              '1vpn·acct·${_cityCode(cities)}',
+            ),
+          ),
+          settle: false,
+        );
+
+        for (var frame = 1; frame <= 40; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final at = position(tester);
+          expect(
+            at.pixels,
+            lessThanOrEqualTo(at.maxScrollExtent),
+            reason: 'frame $frame',
+          );
+        }
+        expect(
+          find.text('City ${_cityCode(cities)}').hitTestable(),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('of uneven rows opens at the top when the reveal cannot '
+        'reach the selected city', (tester) async {
+      // The first 120 names wrap over many lines, the rest take one. The
+      // list estimates its extent from the tall rows it builds first.
+      await _pump(
+        tester,
+        _cityPicker(
+          cities: 250,
+          selection: ServerSelection.location('1vpn·acct·${_cityCode(160)}'),
+          name: (n) => n <= 120
+              ? 'City ${_cityCode(n)} ${'Longnamedistrict ' * 12}'
+              : 'City ${_cityCode(n)}',
+        ),
+      );
+
+      expect(find.text('City ${_cityCode(160)}'), findsNothing);
+      expect(position(tester).pixels, 0);
+      expect(
+        find.text(l.onevpnAutomaticSelection).hitTestable(),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgets('a tap scrolls nothing when the committed selection marks no '

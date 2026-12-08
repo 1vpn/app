@@ -24,7 +24,7 @@ const _required = <String, String>{
   'ONEVPN_UUID': 'test-uuid',
   'ONEVPN_PBK': 'test-pbk',
   'ONEVPN_SID': 'test-sid',
-  'ONEVPN_FREE_NODE_IPS': 'test-ips',
+  'ONEVPN_FREE_NODES': 'test-nodes',
   'ONEVPN_FAILOVER_DOMAINS': 'example.com,example.net',
   'ONEVPN_ADMOB_APP_ID_ANDROID': 'test-app-id',
   'ONEVPN_ADMOB_INTERSTITIAL_ANDROID': 'test-unit',
@@ -212,7 +212,7 @@ void main() {
         'ONEVPN_UUID',
         'ONEVPN_PBK',
         'ONEVPN_SID',
-        'ONEVPN_FREE_NODE_IPS',
+        'ONEVPN_FREE_NODES',
         'ONEVPN_FAILOVER_DOMAINS',
         'ONEVPN_ADMOB_APP_ID_ANDROID',
         'ONEVPN_ADMOB_INTERSTITIAL_ANDROID',
@@ -263,6 +263,52 @@ void main() {
       );
       expect(refused.exitCode, 4);
       expect(refused.stderr, contains('ONEVPN_FAILOVER_DOMAINS is empty'));
+    });
+
+    test('the free nodes value sheds spaces, tabs and line breaks before the '
+        'checks', () {
+      // The statement runs alone in bash with the value in its environment.
+      final build = File('tool/build.sh').readAsStringSync();
+      const open = '  free_nodes="\$(printf';
+      // The assignment back to the release name ends the statements.
+      const close = '="\$free_nodes"\n';
+      final start = build.indexOf(open);
+      expect(start, isNonNegative, reason: 'the start of the statements');
+      final end = build.indexOf(close, start) + close.length;
+      expect(end, greaterThan(close.length), reason: 'the assignment');
+      expect(
+        end,
+        lessThan(build.indexOf('for name in ONEVPN_UUID ONEVPN_PBK')),
+        reason: 'the strip runs before the empty refusal',
+      );
+      for (final (value, stripped) in const [
+        ('dGVzdC1ub2Rlcw==', 'dGVzdC1ub2Rlcw=='),
+        (' dGVzdC1u\nb2Rlcw==\n', 'dGVzdC1ub2Rlcw=='),
+        ('\tdGVzdC1u\r\nb2Rl cw==', 'dGVzdC1ub2Rlcw=='),
+        (' \n\t', ''),
+      ]) {
+        final result = Process.runSync(
+          'bash',
+          [
+            '-c',
+            'set -euo pipefail\n${build.substring(start, end)}'
+                r'printf "[%s]" "$ONEVPN_FREE_NODES"',
+          ],
+          environment: {'ONEVPN_FREE_NODES': value},
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(result.stdout, '[$stripped]', reason: value);
+      }
+      // A value of whitespace alone is refused as empty. The name stays
+      // apart from the value, so the scrub reads no labelled value here.
+      const name = 'ONEVPN_FREE_NODES';
+      final refused = _build(
+        ['--aab'],
+        key: 'goog_placeholder',
+        env: {..._required, name: ' \n\t'},
+      );
+      expect(refused.exitCode, 4);
+      expect(refused.stderr, contains('$name is empty'));
     });
   });
 
