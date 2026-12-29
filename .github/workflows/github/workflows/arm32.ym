@@ -1,0 +1,28 @@
+name: arm32
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: jdx/mise-action@v2
+      - name: Download native files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -a; source tool/pins.env; set +a
+          mkdir -p android/app/libs assets/dat
+          gh release download "libxray-${LIBXRAY_SHA:0:7}" -R 1vpn/app -p '*.aar' -O android/app/libs/libXray.aar
+          gh release download "$GEOIP_RELEASE" -R v2fly/geoip -p geoip.dat -O assets/dat/geoip.dat
+          gh release download "$GEOSITE_RELEASE" -R v2fly/domain-list-community -p dlc.dat -O assets/dat/geosite.dat
+          unzip -l android/app/libs/libXray.aar | grep '\.so'
+      - name: Build
+        run: mise exec -- flutter build apk --debug --target-platform android-arm -t lib/main_1vpn.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-arm32
+          path: build/app/outputs/flutter-apk/app-debug.apk
